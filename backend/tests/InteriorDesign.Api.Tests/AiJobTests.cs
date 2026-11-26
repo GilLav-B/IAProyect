@@ -219,6 +219,48 @@ public class AiJobTests(ApiFixture fx)
     }
 
     [PostgresFact]
+    public async Task Estudio_de_render_guarda_variantes_captura_y_leyenda_creativa()
+    {
+        var id = await Duplicate("d1");
+        MultipartFormDataContent Form(string options)
+        {
+            var form = new MultipartFormDataContent();
+            var capture = new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+            capture.Headers.ContentType = new("image/png");
+            form.Add(capture, "image", "vista.png");
+            form.Add(new StringContent(options), "options");
+            return form;
+        }
+
+        // Opciones invalidas: se rechazan con el motivo
+        using (var bad = Form("""{"timeOfDay":"madrugada","variants":9}"""))
+        {
+            var r = await Http.PostAsync($"/api/designs/{id}/ai/render", bad);
+            Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+            var text = await r.Content.ReadAsStringAsync();
+            Assert.Contains("Hora del dia", text);
+            Assert.Contains("Variantes", text);
+        }
+
+        using var ok = Form("""{"timeOfDay":"noche","mood":"editorial","fidelity":"creativa","format":"vertical","variants":3}""");
+        var start = await Http.PostAsync($"/api/designs/{id}/ai/render", ok);
+        Assert.Equal(HttpStatusCode.Accepted, start.StatusCode);
+        var jobId = (await Json(start))["id"]!.GetValue<string>();
+
+        var png = Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        await Callback($"/api/ai/jobs/{jobId}/result", new { ok = true, data = new { b64 = png, images = new[] { png, png, png } } });
+        var job = await Json(await Http.GetAsync($"/api/ai/jobs/{jobId}"));
+        var result = job["result"]!;
+        var variants = result["variants"]!.AsArray().Select(v => v!.GetValue<string>()).ToList();
+        Assert.Equal(3, variants.Count);
+        foreach (var v in variants) Assert.Equal(HttpStatusCode.OK, (await Http.GetAsync(v)).StatusCode);
+        Assert.Equal(variants[0], result["imageUrl"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.OK, (await Http.GetAsync(result["captureUrl"]!.GetValue<string>())).StatusCode);
+        Assert.Equal("noche", result["options"]!["timeOfDay"]!.GetValue<string>());
+        Assert.Contains("decoracion agregada por la IA", result["caption"]!.GetValue<string>());
+    }
+
+    [PostgresFact]
     public async Task Render_desde_captura_guarda_la_imagen_con_su_leyenda()
     {
         var id = await Duplicate("d1");

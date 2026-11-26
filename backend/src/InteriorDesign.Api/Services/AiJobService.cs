@@ -157,9 +157,9 @@ public class AiJobService(
     }
 
     /// <summary>Imagen libre de como quedaria la habitacion, solo con la descripcion del diseno.</summary>
-    public async Task<AiJob> StartImageAsync(DesignState s, DesignEngine engine, string? note, CancellationToken ct)
+    public async Task<AiJob> StartImageAsync(DesignState s, DesignEngine engine, string? note, RenderOptions? renderOptions, CancellationToken ct)
     {
-        var job = await NewJobAsync("imagen", s.Design.Id, new { mode = "libre", note }, ct);
+        var job = await NewJobAsync("imagen", s.Design.Id, new { mode = "libre", note, options = renderOptions }, ct);
         await DispatchAsync(job, AiOptions.ImageWebhook, new
         {
             jobId = job.Id,
@@ -168,6 +168,7 @@ public class AiJobService(
             state = s,
             products = AiContext.UsedProducts(s, engine),
             note,
+            options = renderOptions,
         }, ct);
         return (await GetAsync(job.Id, ct))!;
     }
@@ -178,9 +179,9 @@ public class AiJobService(
     /// </summary>
     /// <param name="batch">Lote de vistas (las 4 burbujas del visor); view = numero de vista dentro del lote.</param>
     public async Task<AiJob> StartRenderAsync(DesignState s, DesignEngine engine, byte[] capture, string contentType, string? note, string? batch, int? view,
-        IReadOnlyList<VisibleItem>? visible, CancellationToken ct)
+        IReadOnlyList<VisibleItem>? visible, CancellationToken ct, RenderOptions? renderOptions = null)
     {
-        var job = await NewJobAsync("imagen", s.Design.Id, new { mode = "render", note, batch, view, visible }, ct);
+        var job = await NewJobAsync("imagen", s.Design.Id, new { mode = "render", note, batch, view, visible, options = renderOptions }, ct);
         await SaveUploadAsync(job.Id, capture, contentType, ct);
         await DispatchAsync(job, AiOptions.ImageWebhook, new
         {
@@ -191,6 +192,7 @@ public class AiJobService(
             products = AiContext.UsedProducts(s, engine),
             visible,
             note,
+            options = renderOptions,
             imageDataUrl = $"data:{contentType};base64,{Convert.ToBase64String(capture)}",
         }, ct);
         return (await GetAsync(job.Id, ct))!;
@@ -365,11 +367,33 @@ public class AiJobService(
             {
                 case "imagen":
                 {
-                    var b64 = data.Value.GetProperty("b64").GetString()!;
+                    // Una o varias variantes (estudio de render); la primera es la principal
+                    var list = data.Value.TryGetProperty("images", out var imgs) && imgs.ValueKind == JsonValueKind.Array
+                        ? imgs.EnumerateArray().Select(e => e.GetString()!).ToList()
+                        : [data.Value.GetProperty("b64").GetString()!];
                     var dir = Path.Combine(options.StorageDir, "renders");
                     Directory.CreateDirectory(dir);
-                    await File.WriteAllBytesAsync(Path.Combine(dir, $"{id}.png"), Convert.FromBase64String(b64), ct);
-                    await CompleteAsync(id, new { imageUrl = $"/files/renders/{id}.png", caption = AiCaption }, "Imagen lista", null, ct);
+                    var urls = new List<string>();
+                    for (var i = 0; i < list.Count; i++)
+                    {
+                        var name = i == 0 ? $"{id}.png" : $"{id}_{i}.png";
+                        await File.WriteAllBytesAsync(Path.Combine(dir, name), Convert.FromBase64String(list[i]), ct);
+                        urls.Add($"/files/renders/{name}");
+                    }
+                    var input = JsonSerializer.Deserialize<JsonElement>(job.InputJson ?? "{}");
+                    var renderOptions = input.TryGetProperty("options", out var o) && o.ValueKind == JsonValueKind.Object
+                        ? o.Deserialize<RenderOptions>(Json) : null;
+                    // Captura del visor (para comparar antes / despues)
+                    var uploads = Path.Combine(options.StorageDir, "uploads");
+                    var capture = Directory.Exists(uploads) ? Directory.GetFiles(uploads, $"{id}.*").FirstOrDefault() : null;
+                    await CompleteAsync(id, new
+                    {
+                        imageUrl = urls[0],
+                        variants = urls,
+                        captureUrl = capture is null ? null : $"/files/uploads/{Path.GetFileName(capture)}",
+                        options = renderOptions,
+                        caption = renderOptions?.Caption(AiCaption) ?? AiCaption,
+                    }, urls.Count > 1 ? $"{urls.Count} imagenes listas" : "Imagen lista", null, ct);
                     break;
                 }
                 case "blender":
@@ -464,6 +488,19 @@ public class AiJobService(
             RemoveProposal q => q.InstanceId,
             _ => ""
         }).Where(s => s.Length > 0);
+
+    /// <summary>Amplia 2x una variante de una imagen generada (lo hace ai-service). Regresa la URL de la ampliada.</summary>
+    public async Task<string?> UpscaleAsync(AiJob job, int index, CancellationToken ct)
+    {
+        var name = index == 0 ? $"{job.Id}.png" : $"{job.Id}_{index}.png";
+        if (index < 0 || !File.Exists(Path.Combine(options.StorageDir, "renders", name))) return null;
+        var client = http.CreateClient();
+        client.Timeout = TimeSpan.FromMinutes(2);
+        using var res = await client.PostAsJsonAsync($"{options.AiServiceUrl.TrimEnd('/')}/image/upscale", new { file = $"renders/{name}" }, Json, ct);
+        res.EnsureSuccessStatusCode();
+        var body = await res.Content.ReadFromJsonAsync<JsonElement>(Json, ct);
+        return $"/files/{body.GetProperty("file").GetString()}";
+    }
 
     /// <summary>Aplica las propuestas del chat que el motor acepte (se revalidan contra el diseno actual).</summary>
     public async Task<(DesignState State, List<AiProposalOutcome> Outcomes, DesignEngine Engine)?> ApplyChatAsync(AiJob job, CancellationToken ct)

@@ -91,19 +91,19 @@ def test_render_usa_la_captura_y_solo_lo_visible(monkeypatch, d1, products):
         seen.update(prompt=prompt, image=image_data_url)
         return "QUJD"
 
-    monkeypatch.setattr(main, "image", fake_image)
+    monkeypatch.setattr(main, "images", lambda s, p, i=None, size=None, n=1: [fake_image(s, p, i)])
     r = client.post("/ai/image", json={
         "mode": "render", "state": d1, "products": list(products.values()), "imageDataUrl": "data:image/jpeg;base64,AAA",
         "visible": [{"instanceId": "sofa_d1", "where": "a la izquierda, cerca de la camara"}],
     })
-    assert r.json()["data"] == {"b64": "QUJD"}
+    assert r.json()["data"] == {"b64": "QUJD", "images": ["QUJD"]}
     assert seen["image"] == "data:image/jpeg;base64,AAA"
     assert "EXACTAMENTE 1 muebles" in seen["prompt"]
 
 
 def test_imagen_libre_no_manda_captura(monkeypatch, d1, products):
     seen = {}
-    monkeypatch.setattr(main, "image", lambda s, prompt, image_data_url=None: seen.update(image=image_data_url) or "QUJD")
+    monkeypatch.setattr(main, "images", lambda s, prompt, image_data_url=None, size=None, n=1: seen.update(image=image_data_url) or ["QUJD"])
     r = client.post("/ai/image", json={"mode": "libre", "state": d1, "products": list(products.values())})
     assert r.json()["ok"] is True
     assert seen["image"] is None
@@ -145,3 +145,40 @@ def test_plano_svg_dibuja_cada_mueble(export_data):
 
 def test_formato_desconocido(export_data):
     assert client.post("/export/docx", json=export_data).status_code == 404
+
+
+def test_estudio_de_render_pide_variantes_formato_y_luz(monkeypatch, d1, products):
+    seen = {}
+
+    def fake_images(settings, prompt, image_data_url=None, size=None, n=1):
+        seen.update(prompt=prompt, size=size, n=n)
+        return ["QQ==", "Qg==", "Qw=="][:n]
+
+    monkeypatch.setattr(main, "images", fake_images)
+    r = client.post("/ai/image", json={
+        "mode": "render", "state": d1, "products": list(products.values()), "imageDataUrl": "data:image/jpeg;base64,AAA",
+        "options": {"timeOfDay": "noche", "mood": "editorial", "fidelity": "creativa", "format": "vertical", "variants": 3},
+    })
+    assert r.json()["data"]["images"] == ["QQ==", "Qg==", "Qw=="]
+    assert seen["size"] == "1024x1536" and seen["n"] == 3
+    assert "Noche" in seen["prompt"] and "revista de arquitectura" in seen["prompt"]
+    assert "decoracion PEQUENA" in seen["prompt"] and "PROHIBIDO agregar" not in seen["prompt"]
+
+
+def test_opciones_invalidas_usan_las_de_por_defecto():
+    from app.render_options import RenderOptions
+    o = RenderOptions.parse({"timeOfDay": "madrugada", "mood": "x", "fidelity": "loca", "format": "panoramico", "variants": 99})
+    assert (o.time_of_day, o.mood, o.fidelity, o.format, o.variants) == (None, "natural", "estricta", "horizontal", 4)
+
+
+def test_ampliar_2x_dentro_de_storage(tmp_path, monkeypatch):
+    from dataclasses import replace
+    from PIL import Image
+    (tmp_path / "renders").mkdir()
+    Image.new("RGB", (30, 20), "white").save(tmp_path / "renders" / "x.png")
+    monkeypatch.setattr(main, "settings", replace(main.settings, storage_dir=tmp_path))
+    r = client.post("/image/upscale", json={"file": "renders/x.png"})
+    assert r.json() == {"file": "renders/x_2x.png"}
+    with Image.open(tmp_path / "renders" / "x_2x.png") as im:
+        assert im.size == (60, 40)
+    assert client.post("/image/upscale", json={"file": "../.env"}).status_code == 400

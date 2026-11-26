@@ -8,6 +8,7 @@ import { edges, floorArea } from "@/lib/outline";
 import { roomErrors } from "@/lib/rules";
 import type { AiJob, AiOutcome, DesignState, Product, Room } from "@/lib/types";
 import { PlanDrawing } from "./PlanDrawing";
+import { RenderStudio } from "./RenderStudio";
 import { OpeningsEditor, OutlineEditor } from "./ShapeEditor";
 import type { Shot, ViewMode } from "./scene/RoomScene";
 import { label } from "@/lib/units";
@@ -31,7 +32,6 @@ interface Props {
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_MB = 8;
-const CAPTION = "Imagen de referencia generada por IA. No representa medidas ni productos exactos.";
 const STYLES = ["moderno", "minimalista", "industrial", "japandi", "clasico"];
 
 const isDone = (j: AiJob | null) => j?.status === "completado" || j?.status === "fallido";
@@ -455,90 +455,6 @@ function ChatSection({ designId, busy, onApplied, onError }: Pick<Props, "design
  * Imagenes con IA. Principal: render realista de lo que se ve en el visor 3D (respeta el acomodo).
  * Secundaria: imagen libre a partir de la descripcion. Ambas son solo ayuda visual: el modelo 3D es la fuente de verdad.
  */
-function ImageSection({ designId, objectCount, busy, view, onView, capture, onError }: Pick<Props, "designId" | "objectCount" | "busy" | "view" | "onView" | "capture" | "onError">) {
-  const [note, setNote] = useState("");
-  const [last, setLast] = useState<AiJob | null>(null);
-  const [job, setStarted] = useJob();
-  const running = !!job && !isDone(job);
-
-  // Ultima imagen generada para esta version
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .aiJobs(designId)
-      .then((jobs) => !cancelled && setLast(jobs.find((j) => j.type === "imagen" && j.status === "completado") ?? null))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [designId]);
-
-  const render = async () => {
-    try {
-      const shot = await capture();
-      if (!shot?.image) return onError("No se pudo capturar la vista 3D.");
-      setStarted(await api.aiRender(designId, shot.image, note.trim(), shot.visible));
-    } catch (e) {
-      onError(errorText(e));
-    }
-  };
-
-  const free = async () => {
-    try {
-      setStarted(await api.aiImage(designId, note.trim() || undefined));
-    } catch (e) {
-      onError(errorText(e));
-    }
-  };
-
-  const shown = job?.status === "completado" ? job : last;
-  const imageUrl = shown?.result?.imageUrl;
-  const disabled = objectCount === 0 || busy || running;
-
-  return (
-    <div className={styles.section}>
-      <h4>Render realista</h4>
-      <span className={styles.status}>
-        La IA convierte lo que ves en el visor en una foto realista, con los muebles en el mismo lugar. Acomoda la camara como quieras;
-        la vista <strong>Foto</strong> (a la altura de los ojos) es la que mas se parece a una foto real.
-      </span>
-      {view !== "foto" && (
-        <div className={styles.row}>
-          <button type="button" className={editor.smallButton} onClick={() => onView("foto")}>
-            Cambiar a vista Foto
-          </button>
-        </div>
-      )}
-      <textarea
-        className={styles.textarea}
-        placeholder="Ambiente opcional: ej. 'de noche con luz calida', 'dia soleado', 'atardecer'"
-        value={note}
-        maxLength={300}
-        onChange={(e) => setNote(e.target.value)}
-      />
-      <div className={styles.row}>
-        <button type="button" className={styles.primary} disabled={disabled} onClick={() => void render()}>
-          {running ? "Generando…" : "Render de esta vista"}
-        </button>
-        <button type="button" className={editor.smallButton} disabled={disabled} onClick={() => void free()} title="Imagen a partir de la descripcion del diseno, sin usar la vista 3D">
-          Imagen libre
-        </button>
-        {objectCount === 0 && <span className={styles.status}>Agrega muebles primero.</span>}
-      </div>
-      <JobStatus job={job} />
-      {imageUrl && (
-        <figure style={{ margin: 0, display: "grid", gap: 6 }}>
-          <a href={`${API_URL}${imageUrl}`} target="_blank" rel="noreferrer">
-            {/* eslint-disable-next-line @next/next/no-img-element -- imagen servida por la API */}
-            <img src={`${API_URL}${imageUrl}`} alt="Imagen de referencia de como quedaria la habitacion" className={styles.render} />
-          </a>
-          <figcaption className={styles.caption}>{shown?.result?.caption ?? CAPTION}</figcaption>
-        </figure>
-      )}
-    </div>
-  );
-}
-
 /** "Disenar con IA": la IA arma un diseno propio para el cuarto (version nueva; el motor valida cada mueble). */
 function DesignSection({ designId, style, busy, onError }: Pick<Props, "designId" | "busy" | "onError"> & { style: string }) {
   const router = useRouter();
@@ -691,7 +607,7 @@ export function AiPanel(props: Props) {
   return (
     <section className={editor.card}>
       <DesignSection designId={props.designId} style={props.style} busy={props.busy} onError={props.onError} />
-      <ImageSection
+      <RenderStudio
         designId={props.designId}
         objectCount={props.objectCount}
         busy={props.busy}

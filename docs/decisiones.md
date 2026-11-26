@@ -297,3 +297,13 @@ ve el avance en vivo (SSE)**. n8n no toca nada en tiempo real (mover, rotar, col
   vertices, curvas, puertas y ventanas (mismo editor que Nuevo proyecto, `components/ShapeEditor.tsx`). Los errores se
   revisan al momento con las mismas reglas; al aplicar, la API recibe `{ room }`, la normaliza y la revisa otra vez con
   `RoomRules` antes de crear la version (historial: "corregida y confirmada por el usuario").
+
+## Estudio de render (2026-11-26)
+
+- Comparado con Rendair (rendair.ai): agregamos lo que hace distinto a su "foto/3D a render": hora del dia (manana,
+  mediodia, atardecer, noche), ambiente (natural, calido, editorial, nordico), fidelidad (estricta = igual al 3D,
+  equilibrada, creativa = puede agregar decoracion pequena y la leyenda lo dice), formato (horizontal, cuadrado,
+  vertical) y 1 a 4 variantes por pedido; antes / despues contra la captura del visor y "Ampliar 2x" (Lanczos + nitidez;
+  no inventa detalle). Cada opcion se traduce a lenguaje de fotografia en `ai-service/app/render_options.py`.
+- La API valida las opciones (`RenderOptions.cs`); el flujo de n8n `iaproyect-imagen` ahora reenvia `options` (limite 15 min).
+- El panel muestra cuantas imagenes se van a generar antes de hacerlo (cada una cuesta).

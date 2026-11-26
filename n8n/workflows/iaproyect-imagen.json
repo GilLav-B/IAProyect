@@ -26,7 +26,7 @@
         }
       },
       "webhookId": "9a4b6c1d-2e3f-4a5b-8c7d-1a2b3c4d5e02",
-      "notes": "Lo llama la API (.NET) con: jobId, callbackUrl, mode (render|libre), state, products y opcionales visible, note, imageDataUrl. La imagen es solo ayuda visual, no exacta."
+      "notes": "Lo llama la API (.NET) con: jobId, callbackUrl, mode (render|libre), state, products y opcionales visible, note, imageDataUrl y options (estudio de render: hora, ambiente, fidelidad, formato, 1-4 variantes). La imagen es solo ayuda visual, no exacta."
     },
     {
       "id": "9a4b6c1d-2e3f-4a5b-8c7d-1a2b3c4d5e02",
@@ -72,9 +72,9 @@
         "url": "={{ ($env.AI_SERVICE_URL || 'http://127.0.0.1:8100') + '/ai/image' }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ (() => { const b = $('Recibir trabajo').item.json.body; return JSON.stringify({ mode: b.mode, state: b.state, products: b.products, visible: b.visible, note: b.note, imageDataUrl: b.imageDataUrl }); })() }}",
+        "jsonBody": "={{ (() => { const b = $('Recibir trabajo').item.json.body; return JSON.stringify({ mode: b.mode, state: b.state, products: b.products, visible: b.visible, note: b.note, imageDataUrl: b.imageDataUrl, options: b.options }); })() }}",
         "options": {
-          "timeout": 360000
+          "timeout": 900000
         }
       },
       "onError": "continueErrorOutput",

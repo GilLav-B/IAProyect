@@ -14,9 +14,14 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+from pathlib import Path
+
+from PIL import Image, ImageFilter
+
 from . import blender, exports, prompts
 from .config import load_settings
-from .openai_client import AiError, chat_json, image
+from .openai_client import AiError, chat_json, images
+from .render_options import RenderOptions
 
 settings = load_settings()
 app = FastAPI(title="IAProyect - servicio de IA", version="1.0")
@@ -50,6 +55,13 @@ class ImageRequest(BaseModel):
     visible: list[VisibleItem] | None = None
     note: str | None = None
     imageDataUrl: str | None = None
+    # Estudio de render: timeOfDay, mood, fidelity, format, variants (ver render_options.py)
+    options: dict | None = None
+
+
+class UpscaleRequest(BaseModel):
+    """Archivo dentro de storage/ (ej. renders/job_x_0.png)."""
+    file: str
 
 
 class BlenderRequest(BaseModel):
@@ -101,17 +113,34 @@ def proposals(req: ProposalsRequest) -> Result:
 def ai_image(req: ImageRequest) -> Result:
     """Render realista desde la captura del visor (mode=render) o imagen libre del diseno (mode=libre)."""
     products = {p["id"]: p for p in req.products}
+    opts = RenderOptions.parse(req.options)
     if req.mode == "render":
         if not req.imageDataUrl:
             return Result(ok=False, error="Falta la captura del visor 3D.")
         visible = [v.model_dump() for v in req.visible] if req.visible is not None else None
-        prompt = prompts.render_prompt(settings.rules_dir, req.state, products, req.note, visible)
+        prompt = prompts.render_prompt(settings.rules_dir, req.state, products, req.note, visible, opts)
     else:
-        prompt = prompts.free_image_prompt(settings.rules_dir, req.state, products, req.note)
+        prompt = prompts.free_image_prompt(settings.rules_dir, req.state, products, req.note, opts)
     try:
-        return Result(ok=True, data={"b64": image(settings, prompt, req.imageDataUrl if req.mode == "render" else None)})
+        out = images(settings, prompt, req.imageDataUrl if req.mode == "render" else None, size=opts.size, n=opts.variants)
+        return Result(ok=True, data={"b64": out[0], "images": out})
     except AiError as exc:
         return Result(ok=False, error=str(exc))
+
+
+@app.post("/image/upscale")
+def upscale(req: UpscaleRequest) -> dict:
+    """Ampliar 2x una imagen de storage/ (Lanczos + nitidez suave). No inventa detalle: solo agranda con calidad."""
+    base = settings.storage_dir.resolve()
+    src = (base / req.file).resolve()
+    if base not in src.parents or not src.is_file() or src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+        raise HTTPException(400, "Archivo no valido.")
+    out = src.with_name(f"{src.stem}_2x.png")
+    if not out.exists():
+        with Image.open(src) as im:
+            big = im.convert("RGB").resize((im.width * 2, im.height * 2), Image.Resampling.LANCZOS)
+            big.filter(ImageFilter.UnsharpMask(radius=1.2, percent=60, threshold=2)).save(out, optimize=True)
+    return {"file": Path(out.relative_to(base)).as_posix()}
 
 
 @app.post("/blender/render", response_model=Result)

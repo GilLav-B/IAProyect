@@ -258,6 +258,15 @@ export interface AiOutcome {
   validated?: string | null;
 }
 
+/** Estudio de render: opciones de las imagenes con IA (la API las valida). */
+export interface RenderOptions {
+  timeOfDay?: "manana" | "mediodia" | "atardecer" | "noche" | null;
+  mood?: "natural" | "calido" | "editorial" | "nordico";
+  fidelity?: "estricta" | "equilibrada" | "creativa";
+  format?: "horizontal" | "cuadrado" | "vertical";
+  variants?: number;
+}
+
 export interface AiJobResult {
   summary?: string | null;
   style?: string | null;
@@ -267,8 +276,11 @@ export interface AiJobResult {
   /** referencia: cuantas se aplicaron en la version nueva */
   applied?: number;
   newDesignId?: string;
-  /** imagen */
+  /** imagen: la principal, todas las variantes, la captura del visor (antes/despues) y las opciones usadas */
   imageUrl?: string;
+  variants?: string[];
+  captureUrl?: string | null;
+  options?: RenderOptions | null;
   caption?: string;
   /** blender: render por vista y archivo .blend (rutas /files/...) */
   images?: { view: string; url: string; seconds: number }[];

@@ -54,7 +54,14 @@ def chat_json(settings: Settings, system: str, user: str, schema: dict, image_da
 
 def image(settings: Settings, prompt: str, image_data_url: str | None = None, timeout: float = 300) -> str:
     """Genera (o edita, si hay captura) una imagen y regresa el PNG en base64."""
-    body = {"model": settings.openai_image_model, "prompt": prompt, "size": "1536x1024", "n": 1,
+    return images(settings, prompt, image_data_url, timeout=timeout)[0]
+
+
+def images(settings: Settings, prompt: str, image_data_url: str | None = None, size: str = "1536x1024", n: int = 1,
+           timeout: float | None = None) -> list[str]:
+    """Genera (o edita, si hay captura) n variantes de una imagen; regresa los PNG en base64."""
+    timeout = timeout or (300 + 120 * (n - 1))
+    body = {"model": settings.openai_image_model, "prompt": prompt, "size": size, "n": n,
             "quality": settings.openai_image_quality}
     url = f"{API}/images/generations"
     if image_data_url:
@@ -64,7 +71,7 @@ def image(settings: Settings, prompt: str, image_data_url: str | None = None, ti
         res = client.post(url, headers=_headers(settings), json=body)
     if res.status_code >= 400:
         raise AiError(_error_text(res))
-    b64 = ((res.json().get("data") or [{}])[0]).get("b64_json")
-    if not b64:
+    out = [d.get("b64_json") for d in (res.json().get("data") or []) if d.get("b64_json")]
+    if not out:
         raise AiError("OpenAI no regreso imagen.")
-    return b64
+    return out

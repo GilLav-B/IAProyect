@@ -9,7 +9,7 @@ namespace InteriorDesign.Api.Endpoints;
 
 public record ChatRequest(string Message);
 
-public record ImageRequest(string? Note = null);
+public record ImageRequest(string? Note = null, RenderOptions? Options = null);
 
 /// <summary>"Disenar con IA": estilo destino (opcional) y nota.</summary>
 public record DesignRequest(string? Style = null, string? Note = null);
@@ -101,7 +101,8 @@ public static class AiEndpoints
         {
             if (await svc.LoadAsync(id, ct) is not { } x) return Results.NotFound();
             if (x.State.Objects.Count == 0) return Results.BadRequest("Agrega muebles antes de generar la imagen.");
-            var job = await jobs.StartImageAsync(x.State, x.Engine, req.Note, ct);
+            if (req.Options?.Validate() is { Count: > 0 } bad) return Results.BadRequest(string.Join(" ", bad));
+            var job = await jobs.StartImageAsync(x.State, x.Engine, req.Note, req.Options, ct);
             return Results.Accepted($"/api/ai/jobs/{job.Id}", JobDto.From(job));
         }).WithSummary("Imagen referencial de como quedaria la habitacion (ayuda visual, no exacta).");
 
@@ -126,7 +127,15 @@ public static class AiEndpoints
                 try { visible = JsonSerializer.Deserialize<List<VisibleItem>>(rawVisible, StateJson.Options); }
                 catch (JsonException) { return Results.BadRequest("El campo 'visible' no es JSON valido."); }
             }
-            var job = await jobs.StartRenderAsync(x.State, x.Engine, ms.ToArray(), file.ContentType, form["note"].ToString(), batch, view, visible, ct);
+            // Estudio de render (opcional): hora del dia, ambiente, fidelidad, formato y variantes
+            RenderOptions? renderOptions = null;
+            if (form["options"].ToString() is { Length: > 0 } rawOptions)
+            {
+                try { renderOptions = JsonSerializer.Deserialize<RenderOptions>(rawOptions, StateJson.Options); }
+                catch (JsonException) { return Results.BadRequest("El campo 'options' no es JSON valido."); }
+                if (renderOptions?.Validate() is { Count: > 0 } bad) return Results.BadRequest(string.Join(" ", bad));
+            }
+            var job = await jobs.StartRenderAsync(x.State, x.Engine, ms.ToArray(), file.ContentType, form["note"].ToString(), batch, view, visible, ct, renderOptions);
             return Results.Accepted($"/api/ai/jobs/{job.Id}", JobDto.From(job));
         }).WithSummary("Render realista con IA a partir de una captura del visor 3D (respeta el acomodo; ayuda visual).")
           .DisableAntiforgery();
@@ -205,6 +214,15 @@ public static class AiEndpoints
             await jobs.ResultAsync(jobId, req.Ok, req.Error, req.Data, ct);
             return Results.NoContent();
         }).ExcludeFromDescription();
+
+        jobsGroup.MapPost("/{jobId}/upscale", async (string jobId, int? index, AiJobService jobs, CancellationToken ct) =>
+        {
+            var job = await jobs.GetAsync(jobId, ct);
+            if (job is null) return Results.NotFound();
+            if (job is not { Type: "imagen", Status: "completado" }) return Results.BadRequest("Solo se amplian imagenes generadas y completadas.");
+            if (await jobs.UpscaleAsync(job, index ?? 0, ct) is not { } url) return Results.BadRequest("No existe esa variante.");
+            return Results.Ok(new { url });
+        }).WithSummary("Ampliar 2x una imagen generada (Lanczos + nitidez suave; no agrega detalle nuevo).");
 
         jobsGroup.MapPost("/{jobId}/apply", async (string jobId, HttpRequest request, AiJobService jobs, CancellationToken ct) =>
         {

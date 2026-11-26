@@ -9,6 +9,7 @@ import type {
   HistoryEntry,
   Saving,
   DesignState,
+  RenderOptions,
   Room,
   RoomWithRequirements,
   Move,
@@ -150,15 +151,18 @@ export const api = {
   aiApplySpace: (jobId: string, room?: Room) =>
     request<{ newDesignId: string }>(`/api/ai/jobs/${jobId}/apply`, room ? { method: "POST", body: JSON.stringify({ room }) } : { method: "POST" }),
   /** Render realista con IA a partir de una captura del visor 3D (respeta el acomodo). */
-  aiRender: (id: string, capture: Blob, note: string, visible: { instanceId: string; where: string }[], batch?: { id: string; view: number }) =>
+  aiRender: (id: string, capture: Blob, note: string, visible: { instanceId: string; where: string }[], batch?: { id: string; view: number }, options?: RenderOptions) =>
     postImage(`/api/designs/${id}/ai/render`, capture, "vista.jpg", note, {
       visible: JSON.stringify(visible),
       ...(batch && { batch: batch.id, view: String(batch.view) }),
+      ...(options && { options: JSON.stringify(options) }),
     }),
+  /** Ampliar 2x una imagen generada (variante index). */
+  aiUpscale: (jobId: string, index: number) => request<{ url: string }>(`/api/ai/jobs/${jobId}/upscale?index=${index}`, { method: "POST" }),
   aiChat: (id: string, message: string) =>
     request<AiJob>(`/api/designs/${id}/ai/chat`, { method: "POST", body: JSON.stringify({ message }) }),
-  aiImage: (id: string, note?: string) =>
-    request<AiJob>(`/api/designs/${id}/ai/image`, { method: "POST", body: JSON.stringify({ note }) }),
+  aiImage: (id: string, note?: string, options?: RenderOptions) =>
+    request<AiJob>(`/api/designs/${id}/ai/image`, { method: "POST", body: JSON.stringify({ note, options }) }),
   aiJobs: (id: string) => request<AiJob[]>(`/api/designs/${id}/ai/jobs`),
   /** "Disenar con IA": la IA arma un diseno propio (version nueva). */
   aiDesign: (id: string, style?: string, note?: string) =>

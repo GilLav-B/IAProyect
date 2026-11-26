@@ -9,6 +9,7 @@ import math
 from pathlib import Path
 
 from app import outline
+from app.render_options import FIDELITY, RenderOptions
 
 STYLES = ["moderno", "minimalista", "industrial", "japandi", "clasico"]
 
@@ -242,8 +243,7 @@ profesional de interiores, hiperrealista, como de revista de arquitectura.
 QUE SE RESPETA AL 100% (el acomodo):
 - Mismo punto de vista y perspectiva, misma forma del cuarto, puertas y ventanas en el mismo lugar.
 - Cada mueble en la MISMA posicion, con el mismo tamano, la misma orientacion y el mismo color principal.
-- La misma cantidad de muebles: PROHIBIDO agregar cosas que no esten (plantas, cuadros, cojines, mantas, cortinas,
-  jarrones, libros, lamparas o muebles extra) y prohibido quitar, mover o girar alguno. Lo vacio queda vacio.
+{additions}
 
 QUE NO SE COPIA DE LA CAPTURA (el aspecto del 3D):
 - En la captura algunos muebles pueden verse como cajas o bloques lisos. NO los dibujes como cajas: dibuja cada uno como el
@@ -252,16 +252,20 @@ QUE NO SE COPIA DE LA CAPTURA (el aspecto del 3D):
 - Ignora el aspecto plastico del 3D: sombras negras duras, techo oscuro, colores planos, bordes perfectos.
 - Materiales reales con detalle: tela con tejido y arrugas suaves, piel con pliegues, madera con veta, metal con
   reflejos, vidrio. Techo blanco liso (salvo que los acabados digan otra cosa). Muros y piso con su textura real.
-- Luz natural suave que entra por las ventanas, rebote de luz en muros y techo, sombras suaves de contacto bajo los
-  muebles, exposicion balanceada. Lente gran angular de camara profesional, nitido, colores naturales.
+- Luz: la que pida el ESTUDIO DE RENDER (abajo); si no pide hora, luz natural suave que entra por las ventanas. Siempre
+  rebote de luz en muros y techo y sombras suaves de contacto bajo los muebles. Lente gran angular de camara
+  profesional, nitido.
 - Sin personas, sin texto, sin marcas de agua.
 """
 
 
-def render_prompt(rules_dir: Path, state: dict, products: dict[str, dict], note: str | None, visible: list[dict] | None) -> str:
+def render_prompt(rules_dir: Path, state: dict, products: dict[str, dict], note: str | None, visible: list[dict] | None,
+                  options: RenderOptions | None = None) -> str:
     """Convertir una captura del visor 3D en foto realista sin mover nada.
     visible = muebles que el visor calculo que salen en cuadro y donde; si es None se manda la lista completa."""
-    lines = [rule(rules_dir, "image-generator"), RENDER_RULES, _room_line(state)]
+    options = options or RenderOptions()
+    lines = [rule(rules_dir, "image-generator"), RENDER_RULES.replace("{additions}", FIDELITY[options.fidelity]),
+             _room_line(state), options.describe()]
     if (s := _surfaces_line(state)) is not None:
         lines.append(s)
     lines += _stairs_lines(state)
@@ -284,7 +288,8 @@ def render_prompt(rules_dir: Path, state: dict, products: dict[str, dict], note:
     return "\n".join(lines) + "\n"
 
 
-def free_image_prompt(rules_dir: Path, state: dict, products: dict[str, dict], note: str | None) -> str:
+def free_image_prompt(rules_dir: Path, state: dict, products: dict[str, dict], note: str | None,
+                      options: RenderOptions | None = None) -> str:
     """Imagen libre de "como quedaria", solo con la descripcion del diseno (sin captura)."""
     room = state["room"]
 
@@ -295,7 +300,7 @@ def free_image_prompt(rules_dir: Path, state: dict, products: dict[str, dict], n
         name, dist = min(options, key=lambda x: x[1])
         return f"junto a la {name}" if dist < min(room["length"], room["width"]) * 0.25 else "hacia el centro"
 
-    lines = [rule(rules_dir, "image-generator"), _room_line(state)]
+    lines = [rule(rules_dir, "image-generator"), _room_line(state), (options or RenderOptions()).describe()]
     if (s := _surfaces_line(state)) is not None:
         lines.append(s)
     lines += [f"Ventana de {w['width'] / 100:.2f} m en la pared {w['wall']}." for w in room.get("windows", [])]

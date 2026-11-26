@@ -73,9 +73,10 @@ FLOWS = {
     "iaproyect-imagen.json": workflow(
         "IAProyImagen0001", "IAProyect - Imagenes (render realista y como quedaria)", "iaproyect-imagen",
         "9a4b6c1d-2e3f-4a5b-8c7d-1a2b3c4d5e02", "Generando la imagen con IA (alrededor de un minuto)", "/ai/image",
-        ["mode", "state", "products", "visible", "note", "imageDataUrl"], 360000,
+        ["mode", "state", "products", "visible", "note", "imageDataUrl", "options"], 900000,
         "Lo llama la API (.NET) con: jobId, callbackUrl, mode (render|libre), state, products y opcionales visible, note, "
-        "imageDataUrl. La imagen es solo ayuda visual, no exacta."),
+        "imageDataUrl y options (estudio de render: hora, ambiente, fidelidad, formato, 1-4 variantes). "
+        "La imagen es solo ayuda visual, no exacta."),
     "iaproyect-blender.json": workflow(
         "IAProyBlender001", "IAProyect - Render exacto en Blender", "iaproyect-blender",
         "4c2e8a10-5d3b-4e7f-9a1c-1a2b3c4d5e03", "Preparando Blender", "/blender/render",
