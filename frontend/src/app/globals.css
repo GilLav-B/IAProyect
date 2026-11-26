@@ -117,3 +117,66 @@ textarea::placeholder {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ===================================================================================================
+ * Movimiento de Atmos: el mismo lenguaje del menu lateral (se desliza con una curva suave) en todo el sitio.
+ * Botones con presencia: al pasar el mouse suben, crecen un poco y redondean sus esquinas (cambian de forma);
+ * al presionar se encogen y regresan con un rebote. "Reducir movimiento" lo apaga (regla de arriba).
+ * Los botones se reconocen por el nombre de su clase (_primary, _secondary, ...) en todos los modulos.
+ * =================================================================================================== */
+:root {
+  --ease-drawer: cubic-bezier(0.3, 0, 0.2, 1); /* la curva del menu lateral */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1); /* rebote suave */
+}
+
+:is(button, a):where([class*="_primary"], [class*="_secondary"], [class*="_navButton"], [class*="_smallButton"], [class*="_add"], [class*="_remove"], [class*="_pill"], [class*="_menuButton"], [class*="_close"], [class*="_variant"], [class*="_segmented"] > button) {
+  transition:
+    transform 0.32s var(--ease-spring),
+    border-radius 0.28s var(--ease-drawer),
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.25s var(--ease-drawer);
+}
+
+/* La opcion elegida crece un poco y se queda asi (hora del dia, variantes, forma del cuarto...) */
+button[aria-pressed="true"] {
+  transform: scale(1.05);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(button, a):where([class*="_primary"], [class*="_secondary"], [class*="_navButton"], [class*="_smallButton"], [class*="_add"], [class*="_remove"], [class*="_pill"], [class*="_menuButton"], [class*="_close"], [class*="_variant"], [class*="_segmented"] > button):not(:disabled):hover {
+    transform: translateY(-2px) scale(1.035);
+  }
+
+  /* Acciones principales: cambian de forma (esquinas mas redondas) y brillan en laton */
+  :is(button, a):where([class*="_primary"], [class*="_navButton"]):not(:disabled):hover {
+    border-radius: 14px;
+    box-shadow: 0 8px 22px rgba(201, 164, 90, 0.28);
+  }
+
+  :is(button, a):where([class*="_secondary"], [class*="_smallButton"], [class*="_add"]):not(:disabled):hover {
+    border-radius: 12px;
+  }
+
+  /* Iconos de los botones de menu, cerrar y pestanas: crecen con rebote */
+  :is(button)[class*="_menuButton"] svg,
+  :is(button)[class*="_close"] svg,
+  [role="tab"] svg {
+    transition: transform 0.32s var(--ease-spring);
+  }
+
+  :is(button)[class*="_menuButton"]:hover svg,
+  [role="tab"]:hover svg {
+    transform: scale(1.15);
+  }
+
+  :is(button)[class*="_close"]:hover svg {
+    transform: rotate(90deg) scale(1.1);
+  }
+}
+
+:is(button, a):where([class*="_primary"], [class*="_secondary"], [class*="_navButton"], [class*="_smallButton"], [class*="_add"], [class*="_remove"], [class*="_pill"], [class*="_menuButton"], [class*="_close"], [class*="_variant"], [class*="_segmented"] > button):not(:disabled):active {
+  transform: scale(0.95);
+  transition-duration: 0.08s;
+}

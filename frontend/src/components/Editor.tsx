@@ -535,7 +535,7 @@ export function Editor({ designId }: { designId: string }) {
         )}
 
         {message && (
-          <div className={message.kind === "ok" ? styles.msgOk : message.kind === "error" ? styles.msgError : styles.msgInfo}>
+          <div key={message.text} className={message.kind === "ok" ? styles.msgOk : message.kind === "error" ? styles.msgError : styles.msgInfo}>
             <strong>{message.text}</strong>
             {message.reasons && (
               <ul>
@@ -576,6 +576,7 @@ export function Editor({ designId }: { designId: string }) {
           ))}
         </nav>
 
+        <div key={sideTab} className={styles.tabPane}>
         {sideTab === "presupuesto" && (
           <BudgetPanel
             designId={designId}
@@ -703,6 +704,7 @@ export function Editor({ designId }: { designId: string }) {
             {shownReport.budget.effectiveCap !== undefined && <> · tope {fmtMoney(shownReport.budget.effectiveCap)}</>}
           </p>
         </section>
+        </div>
       </aside>
     </div>
   );

@@ -11,8 +11,34 @@
   transition: border-color 0.15s ease;
 }
 
+.card {
+  transition: transform 0.35s var(--ease-drawer), border-color 0.2s ease, box-shadow 0.35s var(--ease-drawer);
+}
+
+.coverImage img,
+.coverPlan > svg {
+  transition: transform 0.6s var(--ease-drawer);
+}
+
 .card:hover {
   border-color: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+  }
+
+  .card:hover .coverImage img,
+  .card:hover .coverPlan > svg {
+    transform: scale(1.06);
+  }
+}
+
+.card:active {
+  transform: scale(0.98);
+  transition-duration: 0.1s;
 }
 
 .coverPlan,

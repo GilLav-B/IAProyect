@@ -426,12 +426,12 @@
 }
 
 .sideTabs button {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
   border: 0;
-  border-bottom: 2px solid transparent;
   background: transparent;
   padding: 10px 2px 8px;
   font-size: 11px;
@@ -446,8 +446,33 @@
 .sideTabs .sideTabOn,
 .sideTabs .sideTabOn:hover {
   color: var(--accent);
-  border-bottom-color: var(--accent);
   font-weight: 650;
+}
+
+/* Subrayado de la pestana: se abre desde el centro con la curva del menu lateral */
+.sideTabs button::after {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform 0.24s var(--ease-drawer);
+}
+
+.sideTabs .sideTabOn::after {
+  transform: scaleX(1);
+}
+
+.sideTabs button svg {
+  transition: transform 0.32s var(--ease-spring);
+}
+
+.sideTabs .sideTabOn svg {
+  transform: translateY(-2px);
 }
 
 .card {
@@ -1201,5 +1226,42 @@
 
   .titleBlock > .tbLegend {
     display: none;
+  }
+}
+
+/* Contenido de cada pestana: entra deslizandose desde la derecha, como el menu lateral */
+.tabPane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: paneIn 0.26s var(--ease-drawer) both;
+}
+
+@keyframes paneIn {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Avisos (guardado, conflicto, IA): bajan suavemente */
+.msgOk,
+.msgError,
+.msgInfo {
+  animation: msgIn 0.28s var(--ease-drawer) both;
+}
+
+@keyframes msgIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }

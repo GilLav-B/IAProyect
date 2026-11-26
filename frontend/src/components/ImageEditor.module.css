@@ -146,3 +146,25 @@
     overflow-y: auto;
   }
 }
+
+/* El editor entra como el menu: fondo que aparece y panel que sube */
+.overlay {
+  animation: overlayIn 0.2s ease both;
+}
+
+.panel {
+  animation: panelUp 0.3s var(--ease-drawer) both;
+}
+
+@keyframes overlayIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes panelUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+}

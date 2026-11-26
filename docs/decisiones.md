@@ -336,3 +336,14 @@ ve el avance en vivo (SSE)**. n8n no toca nada en tiempo real (mover, rotar, col
   pasar el mouse o el foco por una regla sus muebles se iluminan en laton en 3D. Apoyo: reglas que entran en cascada una
   vez, boton que se encoge al presionar y regresa con rebote, tarjetas de distribuciones con inclinacion (solo con
   mouse). Todo respeta "reducir movimiento"; en pantallas tactiles no hay inclinacion.
+
+## Movimiento en todo el sitio (2026-11-26)
+
+- A pedido del usuario (le gusto el menu lateral): el lenguaje del menu (deslizar con la curva `--ease-drawer`) se usa
+  en todo Atmos. Botones de accion (`_primary`, `_secondary`, `_navButton`, `_smallButton`, `_add`, `_remove`, pastillas,
+  menu, cerrar): al pasar el mouse suben 2 px, crecen 3.5% y redondean sus esquinas (las principales brillan en laton);
+  al presionar se encogen a 95% y regresan con rebote; la opcion elegida se queda 5% mas grande. Pestanas: subrayado que
+  se abre desde el centro e icono que sube. El contenido de cada pestana, los avisos y las ventanas (editor de zona,
+  visor de vistas) entran deslizandose. Tarjetas de disenos: se levantan y la imagen hace zoom suave.
+- Sistema en `globals.css` (selectores por nombre de clase de los modulos). Sin efectos de hover en pantallas tactiles y
+  todo se apaga con "reducir movimiento".
