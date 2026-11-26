@@ -3,15 +3,61 @@
   padding-bottom: 72px;
 }
 
+/* ---------- Escenario: render a pantalla completa (si existe) con el plano del mismo cuarto encima ---------- */
+.stage {
+  position: relative;
+  isolation: isolate;
+  min-height: min(92dvh, 880px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+
+.stageImage {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.85) brightness(0.72);
+  /* Unico movimiento automatico del inicio: el render se acerca muy despacio al cargar */
+  animation: settleIn 2.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Velo: el texto se lee sobre el render; a la derecha se deja ver el cuarto */
+.withPhoto::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, rgba(28, 31, 34, 0.94) 0%, rgba(28, 31, 34, 0.78) 38%, rgba(28, 31, 34, 0.15) 75%),
+    linear-gradient(0deg, rgba(28, 31, 34, 0.9) 0%, rgba(28, 31, 34, 0) 30%);
+}
+
+@keyframes settleIn {
+  from {
+    transform: scale(1.06);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 /* ---------- Barra superior (menu y marca en AppMenu) ---------- */
 .bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  max-width: 1200px;
+  width: 100%;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 18px 24px;
+  padding: 20px 32px;
 }
 
 .navButton,
@@ -20,80 +66,83 @@
   display: inline-flex;
   align-items: center;
   border-radius: var(--radius);
-  padding: 9px 16px;
-  font-weight: 600;
+  padding: 11px 18px;
+  font-weight: 650;
   text-decoration: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .navButton,
 .primary {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .navButton:hover,
 .primary:hover {
   background: var(--accent-ink);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .secondary {
-  border: 1px solid var(--line-strong);
+  border: 1px solid rgba(236, 232, 223, 0.35);
   color: var(--text);
+  background: rgba(28, 31, 34, 0.35);
 }
 
 .secondary:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
 }
 
-/* ---------- Hero: texto y plano de la sala de ejemplo ---------- */
+/* ---------- Hero: titulo grande a la izquierda, plano sobre vidrio a la derecha ---------- */
 .hero {
+  flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 48px;
-  align-items: center;
-  max-width: 1200px;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  gap: 56px;
+  align-items: end;
+  width: 100%;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 40px 24px 64px;
+  padding: 48px 32px 64px;
 }
 
 .heroText h1 {
-  font-size: clamp(34px, 4.4vw, 54px);
-  line-height: 1.04;
-  margin: 0 0 20px;
+  font-size: clamp(40px, min(6.2vw, 10vh), 92px);
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  margin: 0 0 24px;
   max-width: 11ch;
+  text-wrap: balance;
 }
 
 .heroText p {
-  font-size: 17px;
-  color: var(--muted);
-  max-width: 42ch;
-  margin: 0 0 28px;
+  font-size: 18px;
+  line-height: 1.55;
+  color: #cfcbc2;
+  max-width: 44ch;
+  margin: 0 0 32px;
 }
 
 .heroActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
 }
 
-/* El plano va sobre una hoja con reticula, como una mesa de dibujo */
+/* El plano del mismo cuarto, en laton, sobre una placa de vidrio oscuro */
 .heroPlan {
   margin: 0;
-  padding: 28px;
-  background-color: var(--card);
-  background-image:
-    linear-gradient(var(--bg) 1px, transparent 1px),
-    linear-gradient(90deg, var(--bg) 1px, transparent 1px);
-  background-size: 24px 24px;
-  border: 1px solid var(--line);
+  padding: 22px;
+  background: rgba(28, 31, 34, 0.62);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(201, 164, 90, 0.35);
   border-radius: var(--radius-lg);
 }
 
 .heroPlan figcaption {
-  margin-top: 14px;
+  margin-top: 12px;
   font-size: 13px;
   color: var(--muted);
 }
@@ -104,10 +153,9 @@
 
 /* ---------- Disenos recientes ---------- */
 .recent {
-  max-width: 1200px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 32px 24px 0;
-  border-top: 1px solid var(--line);
+  padding: 48px 32px 0;
 }
 
 .recentHead {
@@ -174,6 +222,11 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 28px;
     padding: 16px 16px 40px;
+    align-items: start;
+  }
+
+  .withPhoto::before {
+    background: linear-gradient(0deg, rgba(28, 31, 34, 0.96) 35%, rgba(28, 31, 34, 0.55) 100%);
   }
 
   .heroPlan {

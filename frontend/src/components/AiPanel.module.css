@@ -68,7 +68,7 @@
   border-radius: 6px;
   border: 1px solid var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   cursor: pointer;
 }
 
@@ -206,7 +206,7 @@
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fbfcfa;
+  background: var(--paper);
 }
 
 /* Boton secundario (corregir la forma leida, volver a la de la IA) */

@@ -5,7 +5,7 @@
 }
 
 .floor {
-  fill: #fbfcfa;
+  fill: var(--paper);
 }
 
 .walls {
@@ -14,7 +14,7 @@
 }
 
 .gap {
-  stroke: #fbfcfa;
+  stroke: var(--paper);
 }
 
 .door {
@@ -132,7 +132,7 @@
 
 /* Escaleras: contorno grafito, peldanos y flecha de subida */
 .stair {
-  fill: #f1efe9;
+  fill: var(--raised);
   stroke: var(--text);
   stroke-width: 2.5;
 }

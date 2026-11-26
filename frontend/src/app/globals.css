@@ -1,30 +1,35 @@
 /*
- * Sistema visual "plano y material": el lenguaje de un plano arquitectonico (lineas, cotas, cuadro de rotulacion)
- * con materiales mexicanos. Colores:
- *   cal (fondo), grafito (texto), azul talavera (accion y seleccion), jade / ambar / grana (estados).
+ * Sistema visual "estudio": un estudio de arquitectura de noche. Fondo de basalto, texto color cal y un solo acento,
+ * el laton de los herrajes y de las lineas de plano. Los renders y el 3D son lo que brilla; la interfaz se queda quieta.
+ *   basalto (fondo), pizarra (paneles), cal (texto), piedra (secundario), laton (accion, seleccion, planos).
+ *   jade / ambar / grana desaturados para estados (valido, advertencia, conflicto).
  */
 :root {
-  --bg: #eef0ec;          /* cal */
-  --panel: #f7f8f5;       /* paneles */
-  --card: #ffffff;
-  --text: #1e2328;        /* grafito */
-  --muted: #5d645c;       /* texto secundario (contraste AA sobre cal) */
-  --line: #d6dad2;
-  --line-strong: #b4bab0;
-  --accent: #1f4fa3;      /* azul talavera */
-  --accent-ink: #163a7a;
-  --accent-soft: #e5ebf6;
-  --ok: #2e7d62;          /* jade */
-  --ok-soft: #e2f0e9;
-  --warn: #9a6412;        /* ambar */
-  --warn-soft: #fbf0dc;
-  --bad: #b42318;         /* grana */
-  --bad-soft: #fbe7e5;
-  --plan: #1f4fa3;        /* linea de plano */
+  color-scheme: dark;
+  --bg: #1c1f22;          /* basalto */
+  --panel: #23272b;       /* pizarra */
+  --card: #2a2f34;        /* pizarra clara: tarjetas y campos */
+  --raised: #31373d;      /* hover / capas encima */
+  --text: #ece8df;        /* cal */
+  --muted: #a3a097;       /* piedra (AA sobre basalto y pizarra) */
+  --line: #393f45;
+  --line-strong: #4b525a;
+  --accent: #c9a45a;      /* laton */
+  --accent-ink: #e2c486;  /* laton pulido: hover y texto sobre fondo oscuro */
+  --accent-soft: #3a3326; /* laton apagado: fondos de seleccion */
+  --on-accent: #1c1f22;   /* texto sobre laton */
+  --ok: #6fbf98;          /* jade */
+  --ok-soft: #22352d;
+  --warn: #e0b35c;        /* ambar */
+  --warn-soft: #3a3222;
+  --bad: #e5806f;         /* grana */
+  --bad-soft: #3d2622;
+  --plan: #c9a45a;        /* linea de plano (laton) */
+  --paper: #22262a;       /* hoja del plano */
   --radius: 6px;
-  --radius-lg: 10px;
+  --radius-lg: 12px;
   --font: var(--font-archivo), system-ui, sans-serif;
-  --shadow-float: 0 1px 2px rgba(30, 35, 40, 0.08), 0 6px 18px rgba(30, 35, 40, 0.08);
+  --shadow-float: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 
 * {
@@ -39,24 +44,28 @@ body {
   color: var(--text);
   font-family: var(--font);
   font-size: 15px;
-  line-height: 1.45;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
 }
 
-/* Titulos: Archivo expandido, como la rotulacion de un plano */
+/* Titulos: Archivo expandido y pesado, como rotulacion de obra sobre muro */
 h1,
 h2,
 h3,
 h4 {
   font-stretch: 125%;
-  font-weight: 650;
-  letter-spacing: -0.005em;
-  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.12;
+}
+
+h1 {
+  font-weight: 800;
 }
 
 a {
-  color: var(--accent);
+  color: var(--accent-ink);
   text-underline-offset: 3px;
 }
 
@@ -67,14 +76,28 @@ textarea {
   font-family: inherit;
 }
 
+/* Campos sobre fondo oscuro */
+input,
+select,
+textarea {
+  color: var(--text);
+  background-color: var(--card);
+  border-color: var(--line-strong);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #7f7d76;
+}
+
 ::selection {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* Foco visible solo con teclado, en todo el sitio */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
   border-radius: 4px;
 }

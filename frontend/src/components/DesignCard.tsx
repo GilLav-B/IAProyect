@@ -9,7 +9,7 @@ import { PlanDrawing } from "./PlanDrawing";
 import styles from "./DesignCard.module.css";
 
 /** Portada: el ultimo render de Blender (exacto) o la ultima imagen con IA del diseno, si hay. */
-function coverOf(jobs: AiJob[]): { url: string; kind: "blender" | "ia" } | null {
+export function coverOf(jobs: AiJob[]): { url: string; kind: "blender" | "ia" } | null {
   for (const j of jobs) {
     if (j.status !== "completado" || !j.result) continue;
     if (j.type === "blender" && j.result.images?.[0]) return { url: `${API_URL}${j.result.images[0].url}`, kind: "blender" };
