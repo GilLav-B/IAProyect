@@ -13,7 +13,7 @@
 % =====================================================
 
 :- discontiguous producto/8, validar_propuesta/3.
-:- dynamic bloqueado/2, confirmacion_usuario/2, favorito/1.
+:- dynamic bloqueado/2, confirmacion_usuario/2, favorito/1, escalera/7, contorno/2.
 
 % =====================================================
 % 1. PROYECTOS Y ESPACIOS
@@ -27,6 +27,8 @@ espacio_de(domestico, sala).
 espacio_de(domestico, recamara).
 espacio_de(domestico, cocina).
 espacio_de(domestico, comedor).
+% Loft: sala y cocina abiertas en un mismo espacio (agregado 2026-11-11 a pedido del usuario)
+espacio_de(domestico, loft).
 
 espacio(E) :- espacio_de(_, E).
 
@@ -112,6 +114,7 @@ estructural(muro).
 estructural(columna).
 estructural(puerta).
 estructural(ventana).
+estructural(escalera).   % agregado 2026-11-11: se protege igual que puertas y ventanas
 
 modificable(mueble).
 modificable(decoracion).
@@ -135,6 +138,8 @@ sacrificable(Nivel) :- prioridad(Nivel, N), N >= 3.
 % 6. PARAMETROS AJUSTABLES
 % =====================================================
 parametro(acceso_ventana, 40).        % [SUPUESTO] cm libres frente a ventana
+parametro(acceso_escalera, 90).       % [SUPUESTO] cm libres al pie de la escalera
+parametro(paso_arco, 10).             % [SUPUESTO] tramo maximo (cm) al partir un muro curvo
 parametro(ocupacion_maxima, 0.6).     % [SUPUESTO] max. fraccion del piso con muebles
 parametro(desperdicio_material, 0.10). % [SUPUESTO] 10% de desperdicio
 parametro(margen_flexible, 0.10).     % [SUPUESTO] 10% extra en modo flexible
@@ -184,6 +189,9 @@ categorias_espacio(oficina,
     [escritorio, silla_oficina, librero, lampara, planta, cuadro, alfombra]).
 categorias_espacio(comedor,
     [mesa_comedor, silla_comedor, lampara, cuadro, planta, alfombra]).
+categorias_espacio(loft,
+    [sofa, sillon, mesa_centro, mueble_tv, televisor, alfombra, lampara,
+     cuadro, planta, librero, isla, mesa_comedor, silla_comedor]).
 
 categoria_en(Espacio, Cat) :-
     categorias_espacio(Espacio, L),
@@ -195,6 +203,7 @@ basico(recamara, [cama]).
 basico(cocina,   [isla]).
 basico(oficina,  [escritorio, silla_oficina]).
 basico(comedor,  [mesa_comedor, silla_comedor]).
+basico(loft,     [sofa, mesa_centro, isla]).
 
 % =====================================================
 % 8. CATALOGO DE PRODUCTOS
@@ -302,6 +311,7 @@ tipo_material(pintura).
 tipo_material(tela).
 tipo_material(metal).
 tipo_material(vidrio).
+tipo_material(ladrillo).
 
 % material(Id, Tipo, Nombre, precio_m2(Min,Max))   [EJEMPLO]
 material(pintura_001, pintura, 'Pintura vinilica blanca', precio_m2(60,100)).
@@ -309,6 +319,8 @@ material(piso_madera_001, madera, 'Piso laminado madera', precio_m2(450,750)).
 material(piso_ceramica_001, ceramica, 'Piso ceramico', precio_m2(300,500)).
 material(marmol_001, marmol, 'Marmol', precio_m2(1200,2200)).
 material(concreto_001, concreto, 'Concreto pulido', precio_m2(600,900)).
+material(ladrillo_001, ladrillo, 'Ladrillo aparente', precio_m2(550,850)).            % [EJEMPLO]
+material(concreto_aparente_001, concreto, 'Concreto aparente', precio_m2(700,1100)).  % [EJEMPLO]
 
 % =====================================================
 % 9. HABITACIONES Y ESTRUCTURA
@@ -316,6 +328,12 @@ material(concreto_001, concreto, 'Concreto pulido', precio_m2(600,900)).
 % Sistema de coordenadas: esquina (0,0) = suroeste
 %   x va a lo largo, y va a lo ancho.
 % Paredes: sur (y=0), norte (y=Ancho), oeste (x=0), este (x=Largo)
+%
+% Planta libre (opcional): contorno(Hab, [v(X,Y,Flecha), ...]) con los vertices en sentido
+% antihorario. El muro mK va del vertice K al siguiente; Flecha = flecha del arco en cm
+% (0 = recto, > 0 se curva hacia afuera, < 0 hacia adentro). Largo y Ancho son la caja
+% envolvente. Con contorno, puertas y ventanas usan los muros m1..mN y su posicion se mide
+% sobre el muro (aunque sea curvo). Ver seccion 11b.
 % =====================================================
 habitacion(h1, sala,     520, 380, 270).    % [DOC] 5.20 x 3.80 x 2.70
 habitacion(h2, recamara, 400, 350, 270).    % [EJEMPLO]
@@ -329,8 +347,8 @@ ventana(h1, v1, norte, 100, 150, 90).
 ventana(h2, v2, este,  100, 120, 90).
 
 area_piso(H, M2) :-
-    habitacion(H, _, L, A, _),
-    M2 is L * A / 10000.
+    area_piso_cm2(H, A),
+    M2 is A / 10000.
 
 % requisitos del usuario por habitacion
 % requisito(Hab, Nivel, Requisito)
@@ -448,6 +466,11 @@ huella(D, Inst, R) :-
     coloca(D, Inst, X, Y, Rot),
     rect_producto(Id, X, Y, Rot, R).
 
+rect_dentro(H, R) :-
+    planta_libre(H), !,
+    contorno_puntos(H, Pol),
+    figura_puntos(R, Ps),
+    convexa_dentro(Pol, Ps).
 rect_dentro(H, rect(X1, Y1, X2, Y2)) :-
     habitacion(H, _, L, A, _),
     X1 >= 0, Y1 >= 0, X2 =< L, Y2 =< A.
@@ -455,6 +478,208 @@ rect_dentro(H, rect(X1, Y1, X2, Y2)) :-
 rect_solapa(rect(AX1, AY1, AX2, AY2), rect(BX1, BY1, BX2, BY2)) :-
     AX1 < BX2, AX2 > BX1,
     AY1 < BY2, AY2 > BY1.
+
+% solapa/2: como rect_solapa/2 pero tambien con zonas giradas (quad/1) de muros de planta libre.
+solapa(A, B) :-
+    A = rect(_, _, _, _), B = rect(_, _, _, _), !,
+    rect_solapa(A, B).
+solapa(A, B) :-
+    figura_puntos(A, PA),
+    figura_puntos(B, PB),
+    convexas_solapan(PA, PB).
+
+figura_puntos(rect(X1, Y1, X2, Y2), [p(X1, Y1), p(X2, Y1), p(X2, Y2), p(X1, Y2)]).
+figura_puntos(quad(Ps), Ps).
+
+% =====================================================
+% 11b. PLANTA LIBRE: contorno con muros rectos y curvos
+% Las mismas formulas (en el mismo orden) que RoomOutline en el motor C#, para que
+% los dos den el mismo resultado. Los arcos se parten en tramos iguales de maximo
+% paso_arco cm. Tolerancia eps = 1.0e-6 cm.
+% =====================================================
+eps(1.0e-6).
+
+planta_libre(H) :-
+    contorno(H, Vs),
+    length(Vs, N), N >= 3.
+
+% muro(Hab, Id, A, B, Flecha): el muro mK va del vertice K al siguiente.
+muro(H, Id, p(AX, AY), p(BX, BY), F) :-
+    planta_libre(H),
+    contorno(H, Vs),
+    length(Vs, N),
+    nth1(K, Vs, v(AX, AY, F)),
+    K2 is K mod N + 1,
+    nth1(K2, Vs, v(BX, BY, _)),
+    format(atom(Id), 'm~w', [K]).
+
+% arco(A, B, Flecha, Centro, Radio, Largo)
+arco(p(AX, AY), p(BX, BY), F, p(CX, CY), R, Largo) :-
+    DX is BX - AX, DY is BY - AY,
+    C is sqrt(DX * DX + DY * DY),
+    UX is DX * (1 / C), UY is DY * (1 / C),
+    OX is UY, OY is -UX,
+    MX is (AX + BX) * 0.5, MY is (AY + BY) * 0.5,
+    S is abs(F),
+    R is (C * C / 4 + S * S) / (2 * S),
+    K is F - sign(F) * R,
+    CX is MX + OX * K, CY is MY + OY * K,
+    Barrido is 4 * atan(2 * S / C),
+    Largo is R * Barrido.
+
+largo_muro(A, B, 0, L) :- !,
+    A = p(AX, AY), B = p(BX, BY),
+    DX is BX - AX, DY is BY - AY,
+    L is sqrt(DX * DX + DY * DY).
+largo_muro(A, B, F, L) :-
+    arco(A, B, F, _, _, L).
+
+% punto_muro(A, B, Flecha, D, P): punto a la distancia D de A medida sobre el muro.
+punto_muro(p(AX, AY), p(BX, BY), 0, D, p(X, Y)) :- !,
+    largo_muro(p(AX, AY), p(BX, BY), 0, L),
+    T is D / L,
+    X is AX + (BX - AX) * T,
+    Y is AY + (BY - AY) * T.
+punto_muro(A, B, F, D, p(X, Y)) :-
+    arco(A, B, F, p(CX, CY), R, _),
+    A = p(AX, AY),
+    Al is sign(F) * D / R,
+    VX is AX - CX, VY is AY - CY,
+    X is CX + (VX * cos(Al) - VY * sin(Al)),
+    Y is CY + (VX * sin(Al) + VY * cos(Al)).
+
+% puntos_muro(A, B, Flecha, Ps): el muro como polilinea de A a B.
+puntos_muro(A, B, 0, [A, B]) :- !.
+puntos_muro(A, B, F, Ps) :-
+    largo_muro(A, B, F, L),
+    parametro(paso_arco, Paso),
+    K is max(1, ceiling(L / Paso - 1.0e-9)),
+    K1 is K - 1,
+    findall(P, ( between(1, K1, I), D is I * L / K, punto_muro(A, B, F, D, P) ), Medio),
+    append([A | Medio], [B], Ps).
+
+% contorno_puntos(Hab, Poligono): sin repetir el primer punto.
+contorno_puntos(H, Pol) :-
+    planta_libre(H), !,
+    contorno(H, Vs),
+    length(Vs, N),
+    findall(Ps,
+        ( between(1, N, K),
+          format(atom(Id), 'm~w', [K]),
+          muro(H, Id, A, B, F),
+          puntos_muro(A, B, F, Todos),
+          append(Ps, [_], Todos) ),
+        Tramos),
+    append(Tramos, Pol).
+contorno_puntos(H, [p(0, 0), p(L, 0), p(L, A), p(0, A)]) :-
+    habitacion(H, _, L, A, _).
+
+% area_piso_cm2(Hab, Area): area real del piso (formula del zapato en planta libre).
+area_piso_cm2(H, Area) :-
+    planta_libre(H), !,
+    contorno_puntos(H, Pol),
+    area_con_signo(Pol, Area).
+area_piso_cm2(H, Area) :-
+    habitacion(H, _, L, A, _),
+    Area is L * A.
+
+area_con_signo(Pol, Area) :-
+    Pol = [Primero | _],
+    append(Pol, [Primero], Cerrado),
+    suma_zapato(Cerrado, 0, S),
+    Area is S / 2.
+suma_zapato([_], S, S) :- !.
+suma_zapato([p(AX, AY), p(BX, BY) | R], S0, S) :-
+    S1 is S0 + (AX * BY - BX * AY),
+    suma_zapato([p(BX, BY) | R], S1, S).
+
+% zona de un muro de planta libre: cuadrilatero hacia dentro (perpendicular a la cuerda)
+zona_muro(H, Muro, Pos, Ancho, Prof, quad([P1, P2, P3, P4])) :-
+    muro(H, Muro, A, B, F),
+    punto_muro(A, B, F, Pos, P1),
+    Fin is Pos + Ancho,
+    punto_muro(A, B, F, Fin, P2),
+    P1 = p(X1, Y1), P2 = p(X2, Y2),
+    DX is X2 - X1, DY is Y2 - Y1,
+    Len is sqrt(DX * DX + DY * DY),
+    UX is DX * (1 / Len), UY is DY * (1 / Len),
+    NX is -UY, NY is UX,
+    X3 is X2 + NX * Prof, Y3 is Y2 + NY * Prof,
+    X4 is X1 + NX * Prof, Y4 is Y1 + NY * Prof,
+    P3 = p(X3, Y3), P4 = p(X4, Y4).
+
+% --- poligonos convexos (eje separador) ---
+dist_segmento(p(QX, QY), p(AX, AY), p(BX, BY), D) :-
+    ABX is BX - AX, ABY is BY - AY,
+    Len2 is ABX * ABX + ABY * ABY,
+    eps(E),
+    (   Len2 < E
+    ->  T = 0
+    ;   T0 is ((QX - AX) * ABX + (QY - AY) * ABY) / Len2,
+        T is max(0, min(1, T0))
+    ),
+    PX is AX + ABX * T, PY is AY + ABY * T,
+    DX is QX - PX, DY is QY - PY,
+    D is sqrt(DX * DX + DY * DY).
+
+lados_cerrados(Pol, Lados) :-
+    Pol = [Primero | _],
+    append(Pol, [Primero], Cerrado),
+    findall(A-B, nextto(A, B, Cerrado), Lados).
+
+punto_dentro(Pol, Q) :-
+    lados_cerrados(Pol, Lados),
+    eps(E),
+    member(A-B, Lados),
+    dist_segmento(Q, A, B, D),
+    D =< E, !.
+punto_dentro(Pol, p(QX, QY)) :-
+    lados_cerrados(Pol, Lados),
+    findall(x,
+        ( member(p(BX, BY)-p(AX, AY), Lados),   % A = punto actual, B = el anterior (como el motor)
+          ( AY > QY -> SA = 1 ; SA = 0 ),
+          ( BY > QY -> SB = 1 ; SB = 0 ),
+          SA =\= SB,
+          QX < (BX - AX) * (QY - AY) / (BY - AY) + AX ),
+        Cruces),
+    length(Cruces, N),
+    N mod 2 =:= 1.
+
+convexa_dentro(Pol, Ps) :-
+    forall(member(Q, Ps), punto_dentro(Pol, Q)),
+    lados_cerrados(Pol, Lados),
+    \+ ( member(A-B, Lados), convexas_solapan(Ps, [A, B]) ).
+
+normales(Ps, Ns) :-
+    length(Ps, Cuantos),
+    (   Cuantos =:= 2
+    ->  Ps = [A, B], Pares = [A-B]
+    ;   lados_cerrados(Ps, Pares)
+    ),
+    eps(E),
+    findall(p(NX, NY),
+        ( member(p(AX, AY)-p(BX, BY), Pares),
+          DX is BX - AX, DY is BY - AY,
+          Len is sqrt(DX * DX + DY * DY),
+          Len > E,
+          NX is -DY / Len, NY is DX / Len ),
+        Ns).
+
+proyeccion(Ps, p(EX, EY), Min, Max) :-
+    findall(V, ( member(p(X, Y), Ps), V is X * EX + Y * EY ), Vs),
+    min_list(Vs, Min),
+    max_list(Vs, Max).
+
+% Solape estricto: tocarse en el borde no cuenta.
+convexas_solapan(PA, PB) :-
+    normales(PA, NA),
+    normales(PB, NB),
+    append(NA, NB, Ejes),
+    eps(E),
+    forall(member(Eje, Ejes),
+           ( proyeccion(PA, Eje, MinA, MaxA),
+             proyeccion(PB, Eje, MinB, MaxB),
+             min(MaxA, MaxB) - max(MinA, MinB) > E )).
 
 % zona libre pegada a una pared (para abatir puerta o acceder a ventana)
 zona_pared(_, sur, Pos, Ancho, Prof, rect(Pos, 0, X2, Prof)) :-
@@ -469,6 +694,9 @@ zona_pared(H, este, Pos, Ancho, Prof, rect(X1, Pos, L, Y2)) :-
     habitacion(H, _, L, _, _),
     X1 is L - Prof,
     Y2 is Pos + Ancho.
+zona_pared(H, Muro, Pos, Ancho, Prof, Z) :-
+    \+ memberchk(Muro, [sur, norte, oeste, este]),
+    zona_muro(H, Muro, Pos, Ancho, Prof, Z).
 
 zona_puerta(H, P, Z) :-
     puerta(H, P, Pared, Pos, Ancho),
@@ -478,6 +706,31 @@ zona_ventana(H, V, Z) :-
     ventana(H, V, Pared, Pos, Ancho, _),
     parametro(acceso_ventana, Prof),
     zona_pared(H, Pared, Pos, Ancho, Prof, Z).
+
+% escalera(Hab, Id, X, Y, Ancho, Fondo, Sube): huella con esquina suroeste (X,Y), Ancho en x, Fondo en y,
+% y hacia donde sube (norte, sur, este, oeste). Elemento estructural: los muebles no van encima.
+rect_escalera(H, E, rect(X, Y, X2, Y2)) :-
+    escalera(H, E, X, Y, Ancho, Fondo, _),
+    X2 is X + Ancho,
+    Y2 is Y + Fondo.
+
+% zona libre al pie de la escalera: del lado contrario a donde sube, de acceso_escalera cm
+zona_escalera(H, E, rect(X, Y1, X2, Y)) :-
+    escalera(H, E, X, Y, Ancho, _, norte),
+    parametro(acceso_escalera, P),
+    Y1 is Y - P, X2 is X + Ancho.
+zona_escalera(H, E, rect(X, Y1, X2, Y2)) :-
+    escalera(H, E, X, Y, Ancho, Fondo, sur),
+    parametro(acceso_escalera, P),
+    Y1 is Y + Fondo, Y2 is Y1 + P, X2 is X + Ancho.
+zona_escalera(H, E, rect(X1, Y, X, Y2)) :-
+    escalera(H, E, X, Y, _, Fondo, este),
+    parametro(acceso_escalera, P),
+    X1 is X - P, Y2 is Y + Fondo.
+zona_escalera(H, E, rect(X1, Y, X2, Y2)) :-
+    escalera(H, E, X, Y, Ancho, Fondo, oeste),
+    parametro(acceso_escalera, P),
+    X1 is X + Ancho, X2 is X1 + P, Y2 is Y + Fondo.
 
 ocupa_piso(Id) :-
     producto(Id, _, Cat, _, _, _, _, _),
@@ -590,7 +843,7 @@ bloquea_puerta(D, Inst, P) :-
     huella(D, Inst, R),
     objeto(D, Inst, Id), ocupa_piso(Id),
     zona_puerta(H, P, Z),
-    rect_solapa(R, Z).
+    solapa(R, Z).
 
 bloquea_ventana(D, Inst, V) :-
     diseno(D, H, _),
@@ -600,6 +853,20 @@ bloquea_ventana(D, Inst, V) :-
     ventana(H, V, _, _, _, Antepecho),
     Alto > Antepecho,
     zona_ventana(H, V, Z),
+    solapa(R, Z).
+
+sobre_escalera(D, Inst, E) :-
+    diseno(D, H, _),
+    huella(D, Inst, R),
+    objeto(D, Inst, Id), ocupa_piso(Id),
+    rect_escalera(H, E, Z),
+    rect_solapa(R, Z).
+
+bloquea_escalera(D, Inst, E) :-
+    diseno(D, H, _),
+    huella(D, Inst, R),
+    objeto(D, Inst, Id), ocupa_piso(Id),
+    zona_escalera(H, E, Z),
     rect_solapa(R, Z).
 
 area_ocupada(D, Total) :-
@@ -612,9 +879,9 @@ area_ocupada(D, Total) :-
 
 ocupacion(D, Prop) :-
     diseno(D, H, _),
-    habitacion(H, _, L, A, _),
+    area_piso_cm2(H, Piso),
     area_ocupada(D, T),
-    Prop is T / (L * A).
+    Prop is T / Piso.
 
 conflicto(D, no_cabe(Inst)) :-
     objeto(D, Inst, Id),
@@ -638,6 +905,8 @@ conflicto(D, fuera_de_habitacion(Inst)) :-
 conflicto(D, colision(A, B))        :- colision(D, A, B).
 conflicto(D, bloquea_puerta(I, P))  :- bloquea_puerta(D, I, P).
 conflicto(D, bloquea_ventana(I, V)) :- bloquea_ventana(D, I, V).
+conflicto(D, sobre_escalera(I, E))  :- sobre_escalera(D, I, E).
+conflicto(D, bloquea_escalera(I, E)) :- bloquea_escalera(D, I, E).
 
 conflicto(D, exceso_muebles(Prop)) :-
     ocupacion(D, Prop),
@@ -740,7 +1009,7 @@ motivo_colocacion(D, _, Id, X, Y, Rot, bloquea_puerta(P)) :-
     diseno(D, H, _),
     rect_producto(Id, X, Y, Rot, R),
     zona_puerta(H, P, Z),
-    rect_solapa(R, Z).
+    solapa(R, Z).
 motivo_colocacion(D, _, Id, X, Y, Rot, bloquea_ventana(V)) :-
     ocupa_piso(Id),
     alto_producto(Id, Alto),
@@ -749,6 +1018,18 @@ motivo_colocacion(D, _, Id, X, Y, Rot, bloquea_ventana(V)) :-
     ventana(H, V, _, _, _, Antepecho),
     Alto > Antepecho,
     zona_ventana(H, V, Z),
+    solapa(R, Z).
+motivo_colocacion(D, _, Id, X, Y, Rot, sobre_escalera(E)) :-
+    ocupa_piso(Id),
+    diseno(D, H, _),
+    rect_producto(Id, X, Y, Rot, R),
+    rect_escalera(H, E, Z),
+    rect_solapa(R, Z).
+motivo_colocacion(D, _, Id, X, Y, Rot, bloquea_escalera(E)) :-
+    ocupa_piso(Id),
+    diseno(D, H, _),
+    rect_producto(Id, X, Y, Rot, R),
+    zona_escalera(H, E, Z),
     rect_solapa(R, Z).
 
 % --- mover ---

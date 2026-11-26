@@ -7,6 +7,7 @@ Solo escucha en 127.0.0.1 (ver start-ai-service.ps1). Arranque:
   ai-service\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --app-dir ai-service --host 127.0.0.1 --port 8100
 """
 
+from dataclasses import replace
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
@@ -29,7 +30,7 @@ class Result(BaseModel):
 
 
 class ProposalsRequest(BaseModel):
-    kind: Literal["referencia", "chat", "diseno"]
+    kind: Literal["referencia", "chat", "diseno", "espacio"]
     context: dict
     message: str | None = None
     note: str | None = None
@@ -68,7 +69,7 @@ def health() -> dict:
     return {
         "ok": True,
         "openai": bool(settings.openai_api_key),
-        "models": {"text": settings.openai_model, "image": settings.openai_image_model, "imageQuality": settings.openai_image_quality},
+        "models": {"text": settings.openai_model, "space": settings.openai_space_model, "image": settings.openai_image_model, "imageQuality": settings.openai_image_quality},
         "blender": bool(settings.blender_path),
         "rules": settings.rules_dir.exists(),
     }
@@ -77,17 +78,19 @@ def health() -> dict:
 @app.post("/ai/proposals", response_model=Result)
 def proposals(req: ProposalsRequest) -> Result:
     """Propuestas de la IA (copiar referencia, chat o disenar desde cero). La API las valida con el motor."""
-    if req.kind == "referencia" and not req.imageDataUrl:
-        return Result(ok=False, error="Falta la imagen de referencia.")
+    if req.kind in ("referencia", "espacio") and not req.imageDataUrl:
+        return Result(ok=False, error="Falta la imagen de referencia." if req.kind == "referencia" else "Falta la foto o el plano del cuarto.")
     if req.kind == "chat" and not (req.message or "").strip():
         return Result(ok=False, error="Falta la instruccion del chat.")
     try:
+        # Leer la forma del cuarto usa el modelo grande (OPENAI_SPACE_MODEL); lo demas, el normal
+        use = replace(settings, openai_model=settings.openai_space_model) if req.kind == "espacio" else settings
         data = chat_json(
-            settings,
+            use,
             prompts.system_prompt(settings.rules_dir, req.kind),
             prompts.user_text(req.kind, req.context, message=req.message, note=req.note, style=req.style),
-            prompts.proposal_schema(),
-            image_data_url=req.imageDataUrl if req.kind == "referencia" else None,
+            prompts.space_schema() if req.kind == "espacio" else prompts.proposal_schema(),
+            image_data_url=req.imageDataUrl if req.kind in ("referencia", "espacio") else None,
         )
         return Result(ok=True, data=data)
     except AiError as exc:

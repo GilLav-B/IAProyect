@@ -15,6 +15,8 @@ public class Room
     public string MeasurementSource { get; set; } = "medidas_usuario";
     /// <summary>JSON con acabados de piso, muros y techo.</summary>
     public string? SurfacesJson { get; set; }
+    /// <summary>JSON con el contorno de planta libre ([{x,y,bulge}]); null = rectangulo.</summary>
+    public string? OutlineJson { get; set; }
     /// <summary>JSON con datos de inmueble comercial (peopleCount, workAreas).</summary>
     public string? CommercialJson { get; set; }
 
@@ -22,6 +24,7 @@ public class Room
     public List<RoomDoor> Doors { get; set; } = [];
     public List<RoomWindow> Windows { get; set; } = [];
     public List<RoomColumn> Columns { get; set; } = [];
+    public List<RoomStair> Stairs { get; set; } = [];
     public List<Requirement> Requirements { get; set; } = [];
 }
 
@@ -53,4 +56,16 @@ public class RoomColumn
     public int YCm { get; set; }
     public int WidthCm { get; set; }
     public int DepthCm { get; set; }
+}
+
+/// <summary>Escalera: huella en planta (cm) y hacia que pared sube.</summary>
+public class RoomStair
+{
+    public required string RoomId { get; set; }
+    public required string Id { get; set; }
+    public int XCm { get; set; }
+    public int YCm { get; set; }
+    public int WidthCm { get; set; }
+    public int DepthCm { get; set; }
+    public required string Ascends { get; set; }
 }

@@ -63,3 +63,14 @@ def test_401_no_reenvia_la_key():
 
     res = httpx.Response(401, json={"error": {"message": "Incorrect API key provided: sk-proj-****abcd"}})
     assert "sk-" not in _error_text(res)
+
+
+def test_prompt_de_imagen_describe_escalera_y_ladrillo():
+    from app.prompts import _stairs_lines, _surfaces_line
+
+    state = {"room": {"stairs": [{"id": "e1", "x": 0, "y": 0, "width": 100, "depth": 300, "ascends": "norte"}],
+                      "surfaces": {"accentWall": {"wall": "oeste", "materialId": "ladrillo_001"},
+                                   "ceiling": {"materialId": "concreto_aparente_001"}}}}
+    assert "pared norte" in _stairs_lines(state)[0]
+    s = _surfaces_line(state)
+    assert "ladrillo aparente" in s and "pared oeste" in s and "concreto aparente" in s

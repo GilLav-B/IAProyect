@@ -104,6 +104,7 @@ public static class ProjectEndpoints
             db.RoomDoors.RemoveRange(current.Doors);
             db.RoomWindows.RemoveRange(current.Windows);
             db.RoomColumns.RemoveRange(current.Columns);
+            db.RoomStairs.RemoveRange(current.Stairs);
             db.Requirements.RemoveRange(current.Requirements);
             await db.SaveChangesAsync(ct);
 
@@ -114,10 +115,12 @@ public static class ProjectEndpoints
             current.HeightCm = updated.HeightCm;
             current.MeasurementSource = updated.MeasurementSource;
             current.SurfacesJson = updated.SurfacesJson;
+            current.OutlineJson = updated.OutlineJson;
             current.CommercialJson = updated.CommercialJson;
             db.RoomDoors.AddRange(updated.Doors);
             db.RoomWindows.AddRange(updated.Windows);
             db.RoomColumns.AddRange(updated.Columns);
+            db.RoomStairs.AddRange(updated.Stairs);
             db.Requirements.AddRange(updated.Requirements);
             await db.SaveChangesAsync(ct);
             return Results.Ok(req);
@@ -134,7 +137,7 @@ public static class ProjectEndpoints
 
     private static Task<Room?> LoadRoom(InteriorDesignDbContext db, string id, CancellationToken ct, bool tracking = false)
     {
-        var q = db.Rooms.Include(r => r.Doors).Include(r => r.Windows).Include(r => r.Columns).Include(r => r.Requirements).AsSplitQuery();
+        var q = db.Rooms.Include(r => r.Doors).Include(r => r.Windows).Include(r => r.Columns).Include(r => r.Stairs).Include(r => r.Requirements).AsSplitQuery();
         return (tracking ? q : q.AsNoTracking()).SingleOrDefaultAsync(r => r.Id == id, ct);
     }
 }

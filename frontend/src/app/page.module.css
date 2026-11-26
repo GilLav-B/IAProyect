@@ -3,7 +3,7 @@
   padding-bottom: 72px;
 }
 
-/* ---------- Barra superior ---------- */
+/* ---------- Barra superior (menu y marca en AppMenu) ---------- */
 .bar {
   display: flex;
   align-items: center;
@@ -14,32 +14,7 @@
   padding: 18px 24px;
 }
 
-.wordmark {
-  font-stretch: 125%;
-  font-weight: 750;
-  font-size: 19px;
-  letter-spacing: -0.01em;
-  color: var(--text);
-  text-decoration: none;
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  font-size: 14px;
-}
-
-.nav a {
-  color: var(--text);
-  text-decoration: none;
-}
-
-.nav a:hover {
-  color: var(--accent);
-}
-
-.nav .navButton,
+.navButton,
 .primary,
 .secondary {
   display: inline-flex;
@@ -51,13 +26,13 @@
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.nav .navButton,
+.navButton,
 .primary {
   background: var(--accent);
   color: #fff;
 }
 
-.nav .navButton:hover,
+.navButton:hover,
 .primary:hover {
   background: var(--accent-ink);
   color: #fff;
@@ -127,135 +102,39 @@
   aspect-ratio: 520 / 380;
 }
 
-/* ---------- Proyectos ---------- */
-.projects {
+/* ---------- Disenos recientes ---------- */
+.recent {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 0 24px;
-}
-
-.projects > h2 {
-  font-size: 26px;
-  margin: 0 0 24px;
-  padding-top: 32px;
+  padding: 32px 24px 0;
   border-top: 1px solid var(--line);
 }
 
-.project + .project {
-  margin-top: 40px;
-}
-
-.projectHead {
+.recentHead {
   display: flex;
   align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-bottom: 14px;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
 }
 
-.projectHead h3 {
-  font-size: 18px;
+.recentHead h2 {
+  font-size: 26px;
   margin: 0;
 }
 
-.projectMeta {
-  display: inline-block;
-  font-size: 14px;
-  color: var(--muted);
+.recentHead a {
+  font-weight: 600;
+  text-decoration: none;
 }
 
-.projectMeta::first-letter {
-  text-transform: uppercase;
-}
-
-.sheets {
+.cards {
   list-style: none;
   padding: 0;
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 16px;
-}
-
-/* Cada version es una hoja de plano */
-.sheet {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  color: var(--text);
-  text-decoration: none;
-  overflow: hidden;
-  transition: border-color 0.15s ease;
-}
-
-.sheet:hover {
-  border-color: var(--accent);
-}
-
-.sheetPlan {
-  position: relative;
-  padding: 14px 18px;
-  background-color: #fbfcfa;
-  background-image:
-    linear-gradient(var(--bg) 1px, transparent 1px),
-    linear-gradient(90deg, var(--bg) 1px, transparent 1px);
-  background-size: 16px 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-.planLoading {
-  aspect-ratio: 4 / 3;
-}
-
-.sheetNumber {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 1.5px solid var(--plan);
-  background: var(--card);
-  color: var(--plan);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.sheetBody {
-  display: grid;
-  gap: 4px;
-  padding: 12px 14px 14px;
-}
-
-.sheetHead {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.sheetName {
-  font-size: 15px;
-}
-
-.sheetMeta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  font-size: 13px;
-  color: var(--muted);
-  text-transform: capitalize;
-}
-
-.sheetTotal {
-  margin-top: 6px;
-  font-weight: 650;
-  font-size: 15px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 18px;
 }
 
 .ok,
@@ -302,12 +181,8 @@
   }
 
   .bar,
-  .projects {
+  .recent {
     padding-left: 16px;
     padding-right: 16px;
-  }
-
-  .nav a:not(.navButton) {
-    display: none;
   }
 }

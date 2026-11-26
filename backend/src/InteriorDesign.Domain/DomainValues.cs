@@ -8,7 +8,7 @@ public static class DomainValues
 {
     public static readonly string[] ProjectTypes = ["comercial", "domestico"];
 
-    public static readonly string[] SpaceTypes = ["sala", "recamara", "cocina", "oficina", "comedor"];
+    public static readonly string[] SpaceTypes = ["sala", "recamara", "cocina", "oficina", "comedor", "loft"];
 
     public static readonly string[] Styles = ["moderno", "minimalista", "industrial", "japandi", "clasico"];
 
@@ -23,11 +23,15 @@ public static class DomainValues
         ["muebles", "electronica", "iluminacion", "decoracion", "materiales", "instalacion"];
 
     public static readonly string[] MaterialTypes =
-        ["madera", "marmol", "concreto", "ceramica", "pintura", "tela", "metal", "vidrio"];
+        ["madera", "marmol", "concreto", "ceramica", "pintura", "tela", "metal", "vidrio", "ladrillo"];
 
-    public static readonly string[] StructuralElements = ["muro", "columna", "puerta", "ventana"];
+    public static readonly string[] StructuralElements = ["muro", "columna", "puerta", "ventana", "escalera"];
 
+    /// <summary>Paredes de un cuarto rectangular (y direcciones cardinales, ej. hacia donde sube una escalera).</summary>
     public static readonly string[] Walls = ["norte", "sur", "este", "oeste"];
+
+    /// <summary>Patron SQL/regex de las paredes de un cuarto de planta libre: m1..m999 (lado que sale del vertice K).</summary>
+    public const string OutlineWallPattern = "^m[1-9][0-9]{0,2}$";
 
     public static readonly string[] Priorities = ["obligatorio", "importante", "preferencia", "opcional"];
 
@@ -46,7 +50,7 @@ public static class DomainValues
 
     public static readonly string[] Surfaces = ["piso", "muros", "techo"];
 
-    public static readonly string[] JobTypes = ["referencia", "chat", "imagen", "diseno", "blender"];
+    public static readonly string[] JobTypes = ["referencia", "chat", "imagen", "diseno", "blender", "espacio"];
 
     /// <summary>estado_trabajo/1 en diseno.pl</summary>
     public static readonly string[] JobStatuses = ["pendiente", "en_proceso", "completado", "fallido"];

@@ -198,3 +198,25 @@
   font-size: 12px;
   color: var(--muted);
 }
+
+/* Vista previa del plano de la forma leida por la IA */
+.planPreview {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcfa;
+}
+
+/* Boton secundario (corregir la forma leida, volver a la de la IA) */
+.secondary {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}

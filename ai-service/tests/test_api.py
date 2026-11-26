@@ -37,6 +37,44 @@ def test_referencia_sin_imagen_falla():
     assert r.json()["ok"] is False
 
 
+def test_leer_forma_del_cuarto_usa_la_imagen_y_su_esquema(monkeypatch):
+    seen = {}
+
+    def fake_chat(settings, system, user, schema, image_data_url=None):
+        seen.update(system=system, user=user, schema=schema, image=image_data_url)
+        return {"summary": "L con muro curvo", "confidence": "media", "spaceType": "sala", "heightCm": 270,
+                "vertices": [{"x": 0, "y": 0, "bulge": 0}, {"x": 600, "y": 0, "bulge": 0}, {"x": 600, "y": 400, "bulge": 80},
+                             {"x": 0, "y": 400, "bulge": 0}],
+                "doors": [], "windows": [], "stairs": [], "notes": ""}
+
+    monkeypatch.setattr(main, "chat_json", fake_chat)
+    r = client.post("/ai/proposals", json={"kind": "espacio", "context": {"current": {"lengthCm": 600}},
+                                           "imageDataUrl": "data:image/png;base64,AAAA", "note": "el muro de atras es curvo"})
+    assert r.json()["ok"] is True and r.json()["data"]["vertices"][2]["bulge"] == 80
+    assert seen["image"] == "data:image/png;base64,AAAA"
+    assert "vertices" in seen["schema"]["required"]
+    assert "Leer la forma del cuarto" in seen["system"]  # reglas de spatial-analysis.md
+    assert "el muro de atras es curvo" in seen["user"]
+
+
+def test_leer_forma_usa_el_modelo_grande_y_el_chat_el_normal(monkeypatch):
+    used = []
+
+    def fake_chat(settings, system, user, schema, image_data_url=None):
+        used.append(settings.openai_model)
+        return {"summary": "", "style": None, "proposals": []}
+
+    monkeypatch.setattr(main, "chat_json", fake_chat)
+    client.post("/ai/proposals", json={"kind": "espacio", "context": {}, "imageDataUrl": "data:image/png;base64,AAAA"})
+    client.post("/ai/proposals", json={"kind": "chat", "context": {}, "message": "x"})
+    assert used == [main.settings.openai_space_model, main.settings.openai_model]
+
+
+def test_leer_forma_sin_imagen_falla():
+    r = client.post("/ai/proposals", json={"kind": "espacio", "context": {}})
+    assert r.json() == {"ok": False, "data": None, "error": "Falta la foto o el plano del cuarto."}
+
+
 def test_error_de_openai_se_regresa_como_fallo(monkeypatch):
     def boom(*a, **k):
         raise AiError("OpenAI respondio 429: limite")
@@ -102,7 +140,7 @@ def test_plano_svg_dibuja_cada_mueble(export_data):
     for o in export_data["objects"]:
         if o["category"] not in ("televisor", "cuadro"):  # van encima de otro mueble o en el muro: sin etiqueta
             assert o["name"] in svg
-    assert svg.count("<polygon") >= len(export_data["objects"]) + 5  # piso + 4 muros + cada mueble
+    assert svg.count("<polygon") >= len(export_data["objects"]) + 2  # muros (contorno) + piso + cada mueble
 
 
 def test_formato_desconocido(export_data):

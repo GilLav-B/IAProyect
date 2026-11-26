@@ -14,6 +14,8 @@ public class Rules
     public decimal MaxOccupancy { get; init; } = 0.6m;
     /// <summary>[SUPUESTO] margen extra en modo de presupuesto flexible.</summary>
     public decimal FlexibleMargin { get; init; } = 0.10m;
+    /// <summary>parametro(acceso_escalera, 90): cm libres al pie de la escalera. [SUPUESTO]</summary>
+    public int StairAccessCm { get; init; } = 90;
     /// <summary>parametro(desperdicio_material, 0.10). Confirmado por el usuario (2026-11-11): 10%.</summary>
     public decimal MaterialWaste { get; init; } = 0.10m;
 
@@ -40,6 +42,8 @@ public class Rules
         ["cocina"] = ["isla", "lampara", "cuadro", "planta"],
         ["oficina"] = ["escritorio", "silla_oficina", "librero", "lampara", "planta", "cuadro", "alfombra"],
         ["comedor"] = ["mesa_comedor", "silla_comedor", "lampara", "cuadro", "planta", "alfombra"],
+        ["loft"] = ["sofa", "sillon", "mesa_centro", "mueble_tv", "televisor", "alfombra", "lampara", "cuadro", "planta", "librero",
+                    "isla", "mesa_comedor", "silla_comedor"],
     };
 
     /// <summary>Muebles basicos que deberia tener cada espacio.</summary>
@@ -50,6 +54,7 @@ public class Rules
         ["cocina"] = ["isla"],
         ["oficina"] = ["escritorio", "silla_oficina"],
         ["comedor"] = ["mesa_comedor", "silla_comedor"],
+        ["loft"] = ["sofa", "mesa_centro", "isla"],
     };
 
     /// <summary>Pares de estilos afines (simetricos).</summary>

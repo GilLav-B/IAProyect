@@ -28,3 +28,12 @@ referencia, dentro de las reglas globales.
   ]
 }
 ```
+
+## Cuartos de planta libre (L, diagonales, curvas)
+
+- Si `space.freeform` es `true`, el cuarto NO es un rectangulo: `space.outline` trae sus vertices y `space.walls` sus
+  muros (`m1`, `m2`...; `curved: true` si es curvo). Cada mueble debe quedar COMPLETO dentro del contorno, no solo dentro
+  de `lengthCm x widthCm` (en una L la esquina que falta esta fuera del cuarto).
+- Pega los muebles "contra la pared" al muro recto mas largo que tengas libre; frente a un muro curvo deja la curva libre
+  o pon piezas chicas (planta, lampara, sillon). Usa `floorAreaCm2` (no largo x ancho) para calcular cuanto cabe.
+- Puertas y ventanas en planta libre usan los muros `mK`: su zona libre va perpendicular a ese muro.

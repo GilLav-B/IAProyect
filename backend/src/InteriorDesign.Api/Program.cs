@@ -75,7 +75,7 @@ using (var scope = app.Services.CreateScope())
             app.Logger.LogInformation("Se cargaron los datos de ejemplo (catalogo y d1-d4 de diseno.pl).");
         var (added, assets) = await ExampleSeeder.SyncExampleCatalogAsync(db, schemasDir);
         if (added + assets > 0)
-            app.Logger.LogInformation("Catalogo de ejemplo: {Added} productos agregados, {Assets} modelos 3D asignados.", added, assets);
+            app.Logger.LogInformation("Catalogo de ejemplo: {Added} productos/materiales agregados, {Assets} modelos 3D asignados.", added, assets);
     }
     var prolog = scope.ServiceProvider.GetRequiredService<PrologVerifier>();
     app.Logger.LogInformation("Verificador Prolog: {Estado}", prolog.Available ? "disponible" : "NO disponible (instala SWI-Prolog)");

@@ -27,10 +27,14 @@ public static class PrologFacts
             if (rooms.Add(room.Id))
             {
                 sb.AppendLine(Fact("habitacion", A(room.Id), A(room.SpaceType), N(room.Length), N(room.Width), N(room.Height)));
+                if (room.Outline is { Count: >= 3 } outline)
+                    sb.AppendLine(Fact("contorno", A(room.Id), $"[{string.Join(",", outline.Select(v => $"v({N(v.X)},{N(v.Y)},{N(v.Bulge)})"))}]"));
                 foreach (var d in room.Doors)
                     sb.AppendLine(Fact("puerta", A(room.Id), A(d.Id), A(d.Wall), N(d.Position), N(d.Width)));
                 foreach (var w in room.Windows)
                     sb.AppendLine(Fact("ventana", A(room.Id), A(w.Id), A(w.Wall), N(w.Position), N(w.Width), N(w.SillHeight)));
+                foreach (var st in room.Stairs)
+                    sb.AppendLine(Fact("escalera", A(room.Id), A(st.Id), N(st.X), N(st.Y), N(st.Width), N(st.Depth), A(st.Ascends)));
                 foreach (var r in s.Requirements)
                     sb.AppendLine(Fact("requisito", A(room.Id), A(r.Priority), DesignEngine.RequirementTerm(r).ToString()));
             }

@@ -22,6 +22,8 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app import outline
+
 AI_CAPTION = "Imagen de referencia generada por IA. No representa medidas ni productos exactos."
 WALL_CM = 12  # grosor del muro en el plano
 
@@ -68,54 +70,110 @@ def footprint(obj: dict) -> list[tuple[float, float]]:
     return [(cx + x * math.cos(r) - y * math.sin(r), cy + x * math.sin(r) + y * math.cos(r)) for x, y in pts]
 
 
+def stair_shapes(s: PlanShapes, st: dict) -> None:
+    """Escalera como en un plano: contorno, una linea por peldano y flecha del pie hacia donde sube."""
+    x, y, w, d, up = st["x"], st["y"], st["width"], st["depth"], st["ascends"]
+    s.polygons.append(([(x, y), (x + w, y), (x + w, y + d), (x, y + d)], "#f1efe9", "#3d3a35", 2))
+    along_x = up in ("este", "oeste")
+    run = w if along_x else d
+    steps = max(3, round(run / 25))
+    for i in range(1, steps):
+        k = i * run / steps
+        a, b = ((x + k, y), (x + k, y + d)) if along_x else ((x, y + k), (x + w, y + k))
+        s.lines.append((a, b, "#8a857c", 1.2))
+    cx, cy = x + w / 2, y + d / 2
+    ax, ay, bx, by = {
+        "norte": (cx, y + 15, cx, y + d - 15),
+        "sur": (cx, y + d - 15, cx, y + 15),
+        "este": (x + 15, cy, x + w - 15, cy),
+        "oeste": (x + w - 15, cy, x + 15, cy),
+    }[up]
+    s.lines.append(((ax, ay), (bx, by), "#3d3a35", 2))
+    ang = math.atan2(by - ay, bx - ax)
+    for side in (-0.45, 0.45):
+        s.lines.append(((bx, by), (bx - 14 * math.cos(ang + side), by - 14 * math.sin(ang + side)), "#3d3a35", 2))
+    tx, ty = (cx, cy - 10) if along_x else (cx + w * 0.27, cy)
+    s.texts.append((tx, ty, "SUBE", 8, "middle"))
+
+
+def _offset(poly: list[tuple[float, float]], d: float) -> list[tuple[float, float]]:
+    """Contorno antihorario desplazado d cm hacia afuera (esquinas en inglete, con limite)."""
+    n = len(poly)
+    out = []
+    for i in range(n):
+        p0, p1, p2 = poly[i - 1], poly[i], poly[(i + 1) % n]
+
+        def right(a, b):
+            ln = math.hypot(b[0] - a[0], b[1] - a[1]) or 1
+            return ((b[1] - a[1]) / ln, -(b[0] - a[0]) / ln)
+
+        n1, n2 = right(p0, p1), right(p1, p2)
+        mx, my = n1[0] + n2[0], n1[1] + n2[1]
+        ml = math.hypot(mx, my) or 1
+        mx, my = mx / ml, my / ml
+        cos = max(0.35, mx * n1[0] + my * n1[1])
+        out.append((p1[0] + mx * d / cos, p1[1] + my * d / cos))
+    return out
+
+
+def _band(e: outline.WallEdge, a: float, b: float, inner: float, outer: float) -> list[tuple[float, float]]:
+    """Franja sobre el muro entre a y b: de 'inner' cm hacia dentro a 'outer' cm hacia afuera."""
+    path = e.path(a, b)
+    nx, ny = outline.inward_normal(e, path[0], path[-1])
+    pts_in, pts_out = [], []
+    for i, p in enumerate(path):
+        q0, q1 = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
+        if q0 != q1:
+            nx, ny = outline.inward_normal(e, q0, q1)
+        pts_in.append((p[0] + nx * inner, p[1] + ny * inner))
+        pts_out.append((p[0] - nx * outer, p[1] - ny * outer))
+    return pts_in + pts_out[::-1]
+
+
 def plan_shapes(room: dict, objects: list[dict]) -> PlanShapes:
     L, W = room["length"], room["width"]
     s = PlanShapes(L, W)
-    # Piso y muros
-    s.polygons.append(([(0, 0), (L, 0), (L, W), (0, W)], "#faf8f4", "#faf8f4", 0))
     t = WALL_CM
-    s.polygons += [
-        ([(-t, -t), (L + t, -t), (L + t, 0), (-t, 0)], "#3d3a35", "#3d3a35", 0),
-        ([(-t, W), (L + t, W), (L + t, W + t), (-t, W + t)], "#3d3a35", "#3d3a35", 0),
-        ([(-t, 0), (0, 0), (0, W), (-t, W)], "#3d3a35", "#3d3a35", 0),
-        ([(L, 0), (L + t, 0), (L + t, W), (L, W)], "#3d3a35", "#3d3a35", 0),
-    ]
-
-    def along(wall: str, pos: float) -> tuple[float, float]:
-        return {"sur": (pos, 0), "norte": (pos, W), "oeste": (0, pos), "este": (L, pos)}[wall]
-
-    def inward(wall: str) -> tuple[float, float]:
-        return {"sur": (0, 1), "norte": (0, -1), "oeste": (1, 0), "este": (-1, 0)}[wall]
-
-    def wall_gap(wall: str, a: float, b: float) -> list[tuple[float, float]]:
-        (x1, y1), (x2, y2) = along(wall, a), along(wall, b)
-        nx, ny = inward(wall)
-        o = lambda x, y, k: (x - nx * k, y - ny * k)  # noqa: E731  hacia afuera k cm
-        return [o(x1, y1, -1), o(x2, y2, -1), o(x2, y2, t + 1), o(x1, y1, t + 1)]
+    # Muros: contorno desplazado hacia afuera (grosor t) y encima el piso con la forma real (rectangulo, L, curvas)
+    poly = outline.polygon(room)
+    s.polygons.append((_offset(poly, t), "#3d3a35", "#3d3a35", 0))
+    s.polygons.append((poly, "#faf8f4", "#faf8f4", 0))
+    walls = {e.id: e for e in outline.edges(room)}
 
     for dr in room.get("doors", []):
+        e = walls.get(dr["wall"])
+        if e is None:
+            continue
         a, b = dr["position"], dr["position"] + dr["width"]
-        s.polygons.append((wall_gap(dr["wall"], a, b), "#faf8f4", "#faf8f4", 0))
+        s.polygons.append((_band(e, a, b, 1, t + 1), "#faf8f4", "#faf8f4", 0))
         # Hoja abierta 90 grados hacia dentro y su arco de giro
-        hx, hy = along(dr["wall"], a)
-        nx, ny = inward(dr["wall"])
-        r = dr["width"]
+        hx, hy = e.point_at(a)
+        ex, ey = e.point_at(b)
+        nx, ny = outline.inward_normal(e, (hx, hy), (ex, ey))
+        r = math.hypot(ex - hx, ey - hy)
         s.lines.append(((hx, hy), (hx + nx * r, hy + ny * r), "#3d3a35", 3))
-        (ex, ey) = along(dr["wall"], b)
         ux, uy = (ex - hx) / r, (ey - hy) / r
         arc = [(hx + r * (ux * math.cos(k) + nx * math.sin(k)), hy + r * (uy * math.cos(k) + ny * math.sin(k)))
                for k in [i * (math.pi / 2) / 16 for i in range(17)]]
         s.polylines.append((arc, "#8a857c", 1.5))
     for wn in room.get("windows", []):
+        e = walls.get(wn["wall"])
+        if e is None:
+            continue
         a, b = wn["position"], wn["position"] + wn["width"]
-        s.polygons.append((wall_gap(wn["wall"], a, b), "#dfeefa", "#5b7fa3", 1.5))
-        (x1, y1), (x2, y2) = along(wn["wall"], a), along(wn["wall"], b)
-        nx, ny = inward(wn["wall"])
+        s.polygons.append((_band(e, a, b, 0, t), "#dfeefa", "#5b7fa3", 1.5))
+        # Dos lineas de vidrio dentro del muro (siguen la curva)
         for k in (t * 0.35, t * 0.65):
-            s.lines.append(((x1 - nx * k, y1 - ny * k), (x2 - nx * k, y2 - ny * k), "#5b7fa3", 1.5))
+            band = _band(e, a, b, -k, k)
+            half = len(band) // 2
+            line = band[:half]
+            for p0, p1 in zip(line, line[1:]):
+                s.lines.append((p0, p1, "#5b7fa3", 1.5))
     for col in room.get("columns", []):
         x, y, cw, cd = col["x"], col["y"], col["width"], col["depth"]
         s.polygons.append(([(x, y), (x + cw, y), (x + cw, y + cd), (x, y + cd)], "#3d3a35", "#3d3a35", 0))
+    for st in room.get("stairs", []):
+        stair_shapes(s, st)
 
     # Muebles: alfombras primero (quedan abajo)
     for obj in sorted(objects, key=lambda o: 0 if o["category"] == "alfombra" else 1):

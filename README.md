@@ -1,4 +1,4 @@
-# Plataforma Inteligente de Diseno de Interiores Asistida por IA
+# Atmos - Plataforma Inteligente de Diseno de Interiores Asistida por IA
 
 Proyecto del **Equipo 1** - Instituto Tecnologico de Tijuana (Tijuana, Baja California, Mexico).
 
@@ -21,7 +21,8 @@ fuente de verdad.
 
 ## Alcance
 
-**Espacios:** sala, recamara, cocina, oficina, comedor (solo interiores).
+**Espacios:** sala, recamara, cocina, oficina, comedor y loft (sala + cocina abierta, con escaleras) (solo interiores).
+**Forma del cuarto:** rectangulo o **planta libre** (en L, en U, muros en diagonal y **muros curvos**).
 
 **Estilos:** moderno, minimalista, industrial, Japandi, clasico.
 
@@ -38,7 +39,11 @@ plano 2D (SVG/PDF), reporte PDF, Excel/CSV y modelo 3D (GLB).
 
 | Funcion | Donde |
 |---|---|
-| Crear proyecto, cuarto (medidas, puertas, ventanas, acabados) y requisitos desde cero | Inicio -> "Nuevo" |
+| Inicio con disenos recientes y menu lateral (Inicio, Proyectos, Nuevo proyecto) | `/` |
+| Proyectos con portada (render, imagen IA o plano), busqueda y filtro por estilo | `/proyectos` |
+| Crear proyecto, cuarto (forma: rectangulo, L, U, muro curvo o libre por vertices; puertas, ventanas, escaleras, acabados) y requisitos | Menu -> "Nuevo proyecto" |
+| **Leer la forma del cuarto** de una foto o un plano con IA (muros curvos, puertas, ventanas, escaleras); version nueva al confirmar | Pestana IA |
+| Acabados con textura: muro de acento (ladrillo, concreto, ...), techo de concreto aparente, piso | Pestana Diseno -> Acabados |
 | Editor 3D: mover (clic izq.), girar libre (clic der.), bloquear, cambiar modelo/color/material | Pestana Diseno |
 | Vistas 3D, Foto (altura de los ojos) y Planta | Botones arriba del visor |
 | Versiones tipo hojas de Excel, duplicar, comparar, historial y revertir | Barra de versiones / Historial |
@@ -227,7 +232,13 @@ materiales (con factor de desperdicio); explicacion de decisiones; reglas de las
 - **Inmueble comercial:** falta definir su geometria y caracteristicas (propuesta en `caracteristica_inmueble/2`).
 - **Mas modelos 3D:** 18 de 50 productos tienen modelo GLB; el resto se arma por piezas. Falta una ronda de modelos y
   decoracion (cojines, jarrones, libros, plafones) para que el 3D y Blender luzcan como un render profesional.
-- **Doble altura, escaleras y cambios de estructura sugeridos por la IA** (con confirmacion del usuario): no implementado.
+- **Planta libre:** los muros curvos se parten en tramos de 10 cm (`paso_arco`, `[SUPUESTO]`) igual en el motor, en
+  Prolog, en el 3D y en Blender. Los techos siguen planos (sin bovedas ni techos inclinados). La lectura de la forma con IA
+  es aproximada: sin cotas en el plano, la escala sale de las medidas actuales o de la nota del usuario.
+- **Escaleras:** son estructurales (no se mueven) y suben hasta el techo; el nivel de arriba (mezzanine) no se modela.
+  Los 90 cm libres al pie (`acceso_escalera`) son `[SUPUESTO]`. Los cambios de estructura sugeridos por la IA siguen sin
+  implementarse.
+- **Bancos altos de barra:** no hay en el catalogo de ejemplo; el loft usa sillas de comedor en la barra.
 - **Blender en CPU:** sin tarjeta NVIDIA cada vista de calidad alta tarda ~3-4 min.
 - **Imagenes con IA:** son ayuda visual con su leyenda; a veces cambian detalles chicos (no son exactas).
 - **n8n:** publicar flujos con n8n corriendo no siempre se aplica; usar `n8n/publish-workflows.ps1` con n8n detenido.

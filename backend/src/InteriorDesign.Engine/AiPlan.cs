@@ -26,7 +26,8 @@ public record AiProposalOutcome(AiProposal Proposal, bool Applied, string Verdic
 /// </summary>
 public static class AiPlan
 {
-    private static readonly HashSet<string> PositionReasons = ["fuera_de_habitacion", "colision_con", "bloquea_puerta", "bloquea_ventana"];
+    private static readonly HashSet<string> PositionReasons =
+        ["fuera_de_habitacion", "colision_con", "bloquea_puerta", "bloquea_ventana", "sobre_escalera", "bloquea_escalera"];
 
     public static (DesignState Final, List<AiProposalOutcome> Outcomes) Run(DesignState state, IEnumerable<AiProposal> proposals, DesignEngine engine)
     {

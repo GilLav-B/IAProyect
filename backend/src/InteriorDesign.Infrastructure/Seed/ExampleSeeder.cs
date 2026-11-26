@@ -39,18 +39,26 @@ public static class ExampleSeeder
 
     /// <summary>
     /// Sincroniza el catalogo de ejemplo (catalog.json de diseno.pl + catalog-extra.json ampliado) con la BD:
-    /// agrega los productos que falten y llena el modelo 3D (asset3D) que aun no tengan.
+    /// agrega los productos y materiales que falten y llena el modelo 3D (asset3D) que aun no tengan.
     /// No borra ni cambia nada mas (ni precios ni productos editados a mano).
     /// </summary>
     public static async Task<(int Added, int Assets)> SyncExampleCatalogAsync(InteriorDesignDbContext db, string schemasDir, CancellationToken ct = default)
     {
         var products = new List<ProductState>();
+        var materials = new List<MaterialState>();
         foreach (var file in new[] { "catalog.json", "catalog-extra.json" })
         {
             var path = Path.Combine(schemasDir, "examples", file);
             if (!File.Exists(path)) continue;
-            products.AddRange(JsonSerializer.Deserialize<CatalogState>(await File.ReadAllTextAsync(path, ct), StateJson.Options)!.Products);
+            var catalog = JsonSerializer.Deserialize<CatalogState>(await File.ReadAllTextAsync(path, ct), StateJson.Options)!;
+            products.AddRange(catalog.Products);
+            materials.AddRange(catalog.Materials);
         }
+
+        // Materiales nuevos del ejemplo (ej. ladrillo_001, concreto_aparente_001)
+        var existingMaterials = await db.Materials.Select(m => m.Id).ToHashSetAsync(ct);
+        var missingMaterials = materials.Where(m => !existingMaterials.Contains(m.Id)).DistinctBy(m => m.Id).ToList();
+        db.Materials.AddRange(missingMaterials.Select(StateMapper.ToEntity));
 
         var existing = await db.Products.Select(p => p.Id).ToHashSetAsync(ct);
         var missing = products.Where(p => !existing.Contains(p.Id)).ToList();
@@ -61,6 +69,6 @@ public static class ExampleSeeder
         foreach (var p in withoutAsset) p.Asset3D = assets[p.Id];
 
         await db.SaveChangesAsync(ct);
-        return (missing.Count, withoutAsset.Count);
+        return (missing.Count + missingMaterials.Count, withoutAsset.Count);
     }
 }

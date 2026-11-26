@@ -8,6 +8,8 @@ import json
 import math
 from pathlib import Path
 
+from app import outline
+
 STYLES = ["moderno", "minimalista", "industrial", "japandi", "clasico"]
 
 # Reglas de /ai-rules que se agregan al prompt de sistema segun el tipo de trabajo
@@ -15,7 +17,68 @@ RULES_BY_KIND = {
     "referencia": ["spatial-analysis", "interior-designer", "furniture-selector", "budget-manager"],
     "chat": ["interior-designer", "furniture-selector", "budget-manager"],
     "diseno": ["spatial-analysis", "interior-designer", "furniture-selector", "budget-manager"],
+    "espacio": ["spatial-analysis"],
 }
+
+SPACE_TYPES = ["sala", "recamara", "cocina", "oficina", "comedor", "loft"]
+WALLS_CARDINAL = ["norte", "sur", "este", "oeste"]
+
+
+def space_schema() -> dict:
+    """JSON Schema estricto de la lectura de la forma del cuarto (trabajo "espacio")."""
+    nullable = lambda t: {"type": [t, "null"]}  # noqa: E731
+    opening = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["wall", "position", "width", "sillHeight", "height"],
+        "properties": {
+            "wall": {"type": "string", "description": "Muro mK: el lado que sale del vertice K (1 = primer vertice)."},
+            "position": {"type": "number", "description": "cm desde el vertice donde empieza el muro, medidos sobre el muro."},
+            "width": {"type": "number"},
+            "sillHeight": nullable("number"),
+            "height": nullable("number"),
+        },
+    }
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["summary", "confidence", "spaceType", "heightCm", "vertices", "doors", "windows", "stairs", "notes"],
+        "properties": {
+            "summary": {"type": "string"},
+            "confidence": {"type": "string", "enum": ["alta", "media", "baja"]},
+            "spaceType": {"type": ["string", "null"], "enum": [*SPACE_TYPES, None]},
+            "heightCm": nullable("number"),
+            "vertices": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["x", "y", "bulge"],
+                    "properties": {
+                        "x": {"type": "number"},
+                        "y": {"type": "number"},
+                        "bulge": {"type": "number", "description": "Flecha del arco del muro que sale de este vertice, cm. 0 = recto, > 0 hacia afuera."},
+                    },
+                },
+            },
+            "doors": {"type": "array", "items": opening},
+            "windows": {"type": "array", "items": opening},
+            "stairs": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["x", "y", "width", "depth", "ascends"],
+                    "properties": {
+                        "x": {"type": "number"}, "y": {"type": "number"},
+                        "width": {"type": "number"}, "depth": {"type": "number"},
+                        "ascends": {"type": "string", "enum": WALLS_CARDINAL},
+                    },
+                },
+            },
+            "notes": {"type": "string"},
+        },
+    }
 
 
 def rule(rules_dir: Path, name: str) -> str:
@@ -70,6 +133,14 @@ def user_text(kind: str, context: dict, message: str | None = None, note: str | 
             "sus requisitos y su presupuesto. Puedes quitar o reemplazar los muebles actuales que no esten bloqueados.\n"
             f"{note_line}\n\nDatos del cuarto y catalogo (JSON):\n{_context_json(context)}"
         )
+    if kind == "espacio":
+        return (
+            "Lee la FORMA REAL del cuarto en la imagen (foto o plano) y regresala como planta libre: contorno en cm con\n"
+            "muros rectos o curvos, puertas, ventanas y escaleras. Si el cuarto es un rectangulo comun, regresa 4 vertices.\n"
+            "Escala: si el plano trae cotas, usalas; si no, usa las medidas actuales de 'current' (y la nota del usuario) como\n"
+            "referencia de tamano y di en 'notes' que medidas supusiste. Respeta 'limits'.\n"
+            f"{note_line}\n\nDatos (JSON):\n{_context_json(context)}"
+        )
     if kind == "chat":
         return (
             f"Instruccion del usuario: {message}\n\n"
@@ -113,13 +184,55 @@ def describe(obj: dict, product: dict) -> str:
 
 def _room_line(state: dict) -> str:
     room = state["room"]
-    return (f"Espacio: {room['spaceType']} de {room['length'] / 100:.2f} x {room['width'] / 100:.2f} m, "
+    line = (f"Espacio: {room['spaceType']} de {room['length'] / 100:.2f} x {room['width'] / 100:.2f} m, "
             f"techo de {room['height'] / 100:.2f} m. Estilo: {state['design']['style']}.")
+    if outline.is_freeform(room):
+        walls = outline.edges(room)
+        curved = [w for w in walls if w.bulge]
+        line += (f" Planta libre (NO es un rectangulo): {len(walls)} muros"
+                 + (f", {len(curved)} de ellos CURVOS ({', '.join(f'{w.length / 100:.2f} m' for w in curved)}); dibuja la curva del muro tal cual"
+                    if curved else "")
+                 + f"; area de piso {outline.floor_area_cm2(room) / 10000:.1f} m2.")
+    return line
+
+
+FINISH_WORDS = {
+    "ladrillo": "ladrillo aparente rojizo con junta de mortero",
+    "concreto_aparente": "concreto aparente gris con marcas de cimbra",
+}
+
+
+def _finish_text(value: dict) -> str:
+    """Traduce {materialId, color} a palabras que la IA de imagen entiende (ladrillo_001 -> ladrillo aparente...)."""
+    mid = (value or {}).get("materialId") or ""
+    for key, words in FINISH_WORDS.items():
+        if mid.startswith(key):
+            return words
+    return json.dumps(value, ensure_ascii=False)
 
 
 def _surfaces_line(state: dict) -> str | None:
     surfaces = state["room"].get("surfaces")
-    return f"Acabados: {json.dumps(surfaces, ensure_ascii=False)}." if surfaces else None
+    if not surfaces:
+        return None
+    parts = []
+    for part, name in (("floor", "piso"), ("walls", "muros"), ("ceiling", "techo")):
+        if surfaces.get(part):
+            parts.append(f"{name}: {_finish_text(surfaces[part])}")
+    accent = surfaces.get("accentWall")
+    if accent:
+        parts.append(f"la pared {accent['wall']} completa de {_finish_text(accent)} (muro de acento)")
+    return "Acabados: " + "; ".join(parts) + "." if parts else None
+
+
+def _stairs_lines(state: dict) -> list[str]:
+    """Escaleras (estructurales): se dibujan donde estan, flotantes de madera con barandal de acero."""
+    out = []
+    for s in state["room"].get("stairs", []) or []:
+        out.append(f"Escalera flotante de peldanos de madera con zanca y barandal de acero negro, de "
+                   f"{s['width'] / 100:.2f} x {s['depth'] / 100:.2f} m, que sube hacia la pared {s['ascends']} "
+                   f"hasta el nivel de arriba. Es parte de la arquitectura: va en su lugar, no se quita ni se mueve.")
+    return out
 
 
 RENDER_RULES = """
@@ -138,7 +251,7 @@ QUE NO SE COPIA DE LA CAPTURA (el aspecto del 3D):
   patas y cojines, una mesa con patas o base y cubierta, un librero con repisas), ocupando el mismo lugar y tamano.
 - Ignora el aspecto plastico del 3D: sombras negras duras, techo oscuro, colores planos, bordes perfectos.
 - Materiales reales con detalle: tela con tejido y arrugas suaves, piel con pliegues, madera con veta, metal con
-  reflejos, vidrio. Techo blanco liso. Muros y piso con su textura real.
+  reflejos, vidrio. Techo blanco liso (salvo que los acabados digan otra cosa). Muros y piso con su textura real.
 - Luz natural suave que entra por las ventanas, rebote de luz en muros y techo, sombras suaves de contacto bajo los
   muebles, exposicion balanceada. Lente gran angular de camara profesional, nitido, colores naturales.
 - Sin personas, sin texto, sin marcas de agua.
@@ -151,6 +264,7 @@ def render_prompt(rules_dir: Path, state: dict, products: dict[str, dict], note:
     lines = [rule(rules_dir, "image-generator"), RENDER_RULES, _room_line(state)]
     if (s := _surfaces_line(state)) is not None:
         lines.append(s)
+    lines += _stairs_lines(state)
     by_id = {o["instanceId"]: o for o in state["objects"]}
     if visible is not None:
         shown = [(by_id[v["instanceId"]], products.get(by_id[v["instanceId"]]["catalogId"]), v["where"])
@@ -186,6 +300,7 @@ def free_image_prompt(rules_dir: Path, state: dict, products: dict[str, dict], n
         lines.append(s)
     lines += [f"Ventana de {w['width'] / 100:.2f} m en la pared {w['wall']}." for w in room.get("windows", [])]
     lines += [f"Puerta en la pared {d['wall']}." for d in room.get("doors", [])]
+    lines += _stairs_lines(state)
     lines.append("Muebles (todos, ninguno mas):")
     for o in state["objects"]:
         p = products.get(o["catalogId"])

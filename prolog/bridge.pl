@@ -13,6 +13,8 @@
 hecho_reemplazable(habitacion/5).
 hecho_reemplazable(puerta/5).
 hecho_reemplazable(ventana/6).
+hecho_reemplazable(escalera/7).
+hecho_reemplazable(contorno/2).
 hecho_reemplazable(requisito/3).
 hecho_reemplazable(diseno/3).
 hecho_reemplazable(version_padre/2).

@@ -1,3 +1,4 @@
+import { edges, inwardNormal, polygon, type P, type WallEdge } from "@/lib/outline";
 import type { DesignState, PlacedObject, Product } from "@/lib/types";
 import { rotatedDims } from "@/lib/units";
 import styles from "./PlanDrawing.module.css";
@@ -26,6 +27,12 @@ function footprint(o: PlacedObject, p: Product): [number, number][] {
   return local.map(([x, y]) => [cx + x * Math.cos(r) - y * Math.sin(r), cy + x * Math.sin(r) + y * Math.cos(r)]);
 }
 
+/** Tramo del muro entre las distancias a y b (sigue la curva si el muro es curvo). */
+function wallPath(e: WallEdge, a: number, b: number): P[] {
+  const n = e.bulge === 0 ? 1 : Math.max(2, Math.ceil((b - a) / 8));
+  return Array.from({ length: n + 1 }, (_, i) => e.pointAt(a + ((b - a) * i) / n));
+}
+
 /**
  * Plano de planta del diseno, dibujado con sus datos reales (no es una imagen): muros, puertas con su giro,
  * ventanas y la huella de cada mueble con una marca en el frente.
@@ -39,10 +46,9 @@ export function PlanDrawing({ state, products, variant = "thumb", className }: P
   const Y = (y: number) => W - y; // el plano crece hacia el norte; el SVG hacia abajo
   const pts = (list: [number, number][]) => list.map(([x, y]) => `${x.toFixed(1)},${Y(y).toFixed(1)}`).join(" ");
 
-  const along = (wall: string, pos: number): [number, number] =>
-    wall === "sur" ? [pos, 0] : wall === "norte" ? [pos, W] : wall === "oeste" ? [0, pos] : [L, pos];
-  const inward = (wall: string): [number, number] =>
-    wall === "sur" ? [0, 1] : wall === "norte" ? [0, -1] : wall === "oeste" ? [1, 0] : [-1, 0];
+  const walls = edges(room);
+  const wallOf = (id: string) => walls.find((e) => e.id === id);
+  const outline = polygon(room);
 
   const objects = [...state.objects].sort((a, b) => {
     const rank = (o: PlacedObject) => (products.get(o.catalogId)?.category === "alfombra" ? 0 : THIN.has(products.get(o.catalogId)?.category ?? "") ? 2 : 1);
@@ -56,39 +62,78 @@ export function PlanDrawing({ state, products, variant = "thumb", className }: P
       role="img"
       aria-label={`Plano de ${room.name}: ${(L / 100).toFixed(2)} por ${(W / 100).toFixed(2)} metros, ${state.objects.length} muebles`}
     >
-      {/* Piso y muros */}
-      <rect x={0} y={0} width={L} height={W} className={styles.floor} />
-      <rect x={-WALL / 2} y={-WALL / 2} width={L + WALL} height={W + WALL} className={styles.walls} strokeWidth={WALL} pathLength={1} />
+      {/* Muros (trazo grueso por fuera) y piso con la forma real del cuarto: rectangulo, L, curvas... */}
+      <polygon points={pts(outline)} className={styles.walls} strokeWidth={WALL * 2} strokeLinejoin="round" pathLength={1} />
+      <polygon points={pts(outline)} className={styles.floor} />
 
       {/* Puertas: hueco en el muro, hoja abierta y arco de giro */}
       {room.doors.map((d) => {
-        const [hx, hy] = along(d.wall, d.position);
-        const [ex, ey] = along(d.wall, d.position + d.width);
-        const [nx, ny] = inward(d.wall);
-        const r = d.width;
-        const ux = (ex - hx) / r;
-        const uy = (ey - hy) / r;
+        const e = wallOf(d.wall);
+        if (!e) return null;
+        const h = e.pointAt(d.position);
+        const end = e.pointAt(d.position + d.width);
+        const [nx, ny] = inwardNormal(e, h, end);
+        const r = Math.hypot(end[0] - h[0], end[1] - h[1]);
+        const ux = (end[0] - h[0]) / r;
+        const uy = (end[1] - h[1]) / r;
         const arc = Array.from({ length: 17 }, (_, i) => {
           const k = (i * Math.PI) / 2 / 16;
-          return [hx + r * (ux * Math.cos(k) + nx * Math.sin(k)), hy + r * (uy * Math.cos(k) + ny * Math.sin(k))] as [number, number];
+          return [h[0] + r * (ux * Math.cos(k) + nx * Math.sin(k)), h[1] + r * (uy * Math.cos(k) + ny * Math.sin(k))] as [number, number];
         });
         return (
           <g key={d.id}>
-            <line x1={hx} y1={Y(hy)} x2={ex} y2={Y(ey)} className={styles.gap} strokeWidth={WALL + 2} />
-            <line x1={hx} y1={Y(hy)} x2={hx + nx * r} y2={Y(hy + ny * r)} className={styles.door} />
+            <polyline points={pts(wallPath(e, d.position, d.position + d.width))} className={styles.gap} strokeWidth={WALL * 2 + 2} fill="none" />
+            <line x1={h[0]} y1={Y(h[1])} x2={h[0] + nx * r} y2={Y(h[1] + ny * r)} className={styles.door} />
             <polyline points={pts(arc)} className={styles.swing} />
           </g>
         );
       })}
 
-      {/* Ventanas: doble linea dentro del muro */}
+      {/* Ventanas: linea dentro del muro (sigue la curva) */}
       {room.windows.map((w) => {
-        const [x1, y1] = along(w.wall, w.position);
-        const [x2, y2] = along(w.wall, w.position + w.width);
+        const e = wallOf(w.wall);
+        if (!e) return null;
+        const path = pts(wallPath(e, w.position, w.position + w.width));
         return (
           <g key={w.id}>
-            <line x1={x1} y1={Y(y1)} x2={x2} y2={Y(y2)} className={styles.gap} strokeWidth={WALL + 2} />
-            <line x1={x1} y1={Y(y1)} x2={x2} y2={Y(y2)} className={styles.window} strokeWidth={WALL} />
+            <polyline points={path} className={styles.gap} strokeWidth={WALL * 2 + 2} fill="none" />
+            <polyline points={path} className={styles.window} strokeWidth={WALL} fill="none" />
+          </g>
+        );
+      })}
+
+      {/* Escaleras: contorno, linea de cada peldano y flecha hacia donde suben (como en un plano) */}
+      {(room.stairs ?? []).map((s) => {
+        const alongX = s.ascends === "este" || s.ascends === "oeste";
+        const run = alongX ? s.width : s.depth;
+        const steps = Math.max(3, Math.round(run / 25));
+        const lines = Array.from({ length: steps - 1 }, (_, i) => {
+          const k = ((i + 1) * run) / steps;
+          return alongX
+            ? { x1: s.x + k, y1: s.y, x2: s.x + k, y2: s.y + s.depth }
+            : { x1: s.x, y1: s.y + k, x2: s.x + s.width, y2: s.y + k };
+        });
+        const cx = s.x + s.width / 2;
+        const cy = s.y + s.depth / 2;
+        // flecha del pie a lo alto
+        const [ax, ay, bx, by] =
+          s.ascends === "norte" ? [cx, s.y + 15, cx, s.y + s.depth - 15]
+          : s.ascends === "sur" ? [cx, s.y + s.depth - 15, cx, s.y + 15]
+          : s.ascends === "este" ? [s.x + 15, cy, s.x + s.width - 15, cy]
+          : [s.x + s.width - 15, cy, s.x + 15, cy];
+        const ang = Math.atan2(Y(by) - Y(ay), bx - ax);
+        const head = 14;
+        return (
+          <g key={s.id}>
+            <rect x={s.x} y={Y(s.y + s.depth)} width={s.width} height={s.depth} className={styles.stair} />
+            {lines.map((l, i) => (
+              <line key={i} x1={l.x1} y1={Y(l.y1)} x2={l.x2} y2={Y(l.y2)} className={styles.tread} />
+            ))}
+            <line x1={ax} y1={Y(ay)} x2={bx} y2={Y(by)} className={styles.arrow} />
+            <polyline
+              points={`${bx - head * Math.cos(ang - 0.45)},${Y(by) - head * Math.sin(ang - 0.45)} ${bx},${Y(by)} ${bx - head * Math.cos(ang + 0.45)},${Y(by) - head * Math.sin(ang + 0.45)}`}
+              className={styles.arrow}
+            />
           </g>
         );
       })}

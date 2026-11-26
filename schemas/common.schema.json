@@ -34,7 +34,7 @@
       "enum": ["comercial", "domestico"]
     },
     "spaceType": {
-      "enum": ["sala", "recamara", "cocina", "oficina", "comedor"]
+      "enum": ["sala", "recamara", "cocina", "oficina", "comedor", "loft"]
     },
     "style": {
       "enum": ["moderno", "minimalista", "industrial", "japandi", "clasico"]
@@ -51,7 +51,7 @@
       "enum": ["muebles", "electronica", "iluminacion", "decoracion", "materiales", "instalacion"]
     },
     "materialType": {
-      "enum": ["madera", "marmol", "concreto", "ceramica", "pintura", "tela", "metal", "vidrio"]
+      "enum": ["madera", "marmol", "concreto", "ceramica", "pintura", "tela", "metal", "vidrio", "ladrillo"]
     },
     "color": {
       "description": "Nombre de color en espanol, minusculas con guion bajo (ej. madera_clara).",
@@ -59,11 +59,18 @@
       "pattern": "^[a-z][a-z0-9_]*$"
     },
     "structuralElement": {
-      "enum": ["muro", "columna", "puerta", "ventana"]
+      "enum": ["muro", "columna", "puerta", "ventana", "escalera"]
+    },
+    "cardinal": {
+      "description": "Direccion cardinal. Sur: y=0, norte: y=ancho, oeste: x=0, este: x=largo.",
+      "enum": ["norte", "sur", "este", "oeste"]
     },
     "wall": {
-      "description": "Pared. Sur: y=0, norte: y=ancho, oeste: x=0, este: x=largo.",
-      "enum": ["norte", "sur", "este", "oeste"]
+      "description": "Pared. En un cuarto rectangular: norte, sur, este u oeste. En un cuarto de planta libre (outline): m1..mN, donde mK es el lado que sale del vertice K.",
+      "anyOf": [
+        { "$ref": "#/$defs/cardinal" },
+        { "type": "string", "pattern": "^m[1-9][0-9]{0,2}$" }
+      ]
     },
     "priority": {
       "enum": ["obligatorio", "importante", "preferencia", "opcional"]

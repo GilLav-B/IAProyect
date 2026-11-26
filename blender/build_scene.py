@@ -64,6 +64,16 @@ DEFAULT_COLOR = "#9aa3ad"
 
 cm = lambda v: v / 100.0  # noqa: E731
 
+# Contorno del cuarto (planta libre: L, muros en diagonal, curvas): mismo modulo que las exportaciones
+# (ai-service/app/outline.py), igual que el motor C# y diseno.pl. Se carga por ruta (Blender no ve el venv).
+import importlib.util  # noqa: E402
+
+_outline_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ai-service", "app", "outline.py")
+_spec = importlib.util.spec_from_file_location("atmos_outline", _outline_path)
+outline = importlib.util.module_from_spec(_spec)
+sys.modules["atmos_outline"] = outline
+_spec.loader.exec_module(outline)
+
 room = state["room"]
 L, W, H = cm(room["length"]), cm(room["width"]), cm(room["height"])
 WALL_T = 0.12          # grosor del muro hacia afuera (m)
@@ -547,23 +557,73 @@ def build_glb(p, path, w, d, h, tint):
 # ----------------------------------------------------------------------------- cuarto
 
 
-def wall_frame(wall):
-    """Origen, direccion a lo largo de la pared y normal hacia AFUERA."""
-    return {
-        "sur": (Vector((0, 0, 0)), Vector((1, 0, 0)), Vector((0, -1, 0)), L),
-        "norte": (Vector((0, W, 0)), Vector((1, 0, 0)), Vector((0, 1, 0)), L),
-        "oeste": (Vector((0, 0, 0)), Vector((0, 1, 0)), Vector((-1, 0, 0)), W),
-        "este": (Vector((L, 0, 0)), Vector((0, 1, 0)), Vector((1, 0, 0)), W),
-    }[wall]
+EDGES = {e.id: e for e in outline.edges(room)}  # muros en cm: sur/este/norte/oeste o m1..mN
+FREEFORM = outline.is_freeform(room)
+
+
+def epoint(e, d):
+    """Punto del muro a d metros de su inicio (sigue la curva)."""
+    x, y = e.point_at(d * 100)
+    return Vector((x / 100, y / 100, 0))
+
+
+def out_normal(e, a, b):
+    """Normal hacia AFUERA del tramo del muro entre a y b (m)."""
+    nx, ny = outline.inward_normal(e, e.point_at(a * 100), e.point_at(b * 100))
+    return Vector((-nx, -ny, 0))
+
+
+def arc_cuts(e):
+    """Distancias (m) de los vertices de la polilinea de un muro curvo: ahi se parte en tramos rectos."""
+    if not e.bulge:
+        return []
+    n = len(e.points) - 1
+    return [cm(i * e.length / n) for i in range(1, n)]
 
 
 def piece(parent, wall, a, b, z0, z1, mat, thick=WALL_T, inset=0.0, name="muro"):
-    """Caja de la pared entre a..b (a lo largo) y z0..z1 (alto); inset > 0 la mete hacia el cuarto."""
-    o, along, out, _ = wall_frame(wall)
-    mid = o + along * ((a + b) / 2) + out * (thick / 2 - inset)
-    sx = (b - a) if along.x else thick
-    sy = thick if along.x else (b - a)
-    return box(parent, (sx, sy, z1 - z0), (mid.x, mid.y, (z0 + z1) / 2), mat, name=name)
+    """Caja del muro entre a..b (m, a lo largo; en un muro curvo, la cuerda del tramo) y z0..z1 (alto);
+    inset > 0 la mete hacia el cuarto."""
+    e = EDGES[wall]
+    pa, pb = epoint(e, a), epoint(e, b)
+    out = out_normal(e, a, b)
+    u = pb - pa
+    length = u.length
+    u.normalize()
+    extra = 0.012 if e.bulge else 0.0  # traslape para que no queden rendijas entre tramos de la curva
+    mid = (pa + pb) / 2 + out * (thick / 2 - inset)
+    o = box(parent, (length + extra, thick, z1 - z0), (mid.x, mid.y, (z0 + z1) / 2), mat, name=name)
+    o.rotation_euler = (0, 0, math.atan2(u.y, u.x))
+    return o
+
+
+def pieces(parent, wall, a, b, z0, z1, mat, **kw):
+    """Como piece(), pero en un muro curvo se parte en los tramos del arco para que la pieza siga la curva
+    (hoja de puerta, vidrio, marcos y repisa de ventana)."""
+    cuts = [c for c in arc_cuts(EDGES[wall]) if a < c < b]
+    edges_ = [a, *cuts, b]
+    return [piece(parent, wall, s0, s1, z0, z1, mat, **kw) for s0, s1 in zip(edges_, edges_[1:])]
+
+
+def slab(parent, pts, z0, z1, mat, name):
+    """Losa con la forma del contorno (cm) entre z0 y z1 (m): piso y techo de planta libre."""
+    import bmesh
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bot = [bm.verts.new((x / 100, y / 100, z0)) for x, y in pts]
+    top = [bm.verts.new((x / 100, y / 100, z1)) for x, y in pts]
+    bm.faces.new(top)
+    bm.faces.new(list(reversed(bot)))
+    for i in range(len(pts)):
+        j = (i + 1) % len(pts)
+        bm.faces.new((bot[i], bot[j], top[j], top[i]))
+    bm.normal_update()
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    o.data.materials.append(mat)
+    link(o, parent)
+    return o
 
 
 surfaces = room.get("surfaces") or {}
@@ -577,16 +637,40 @@ floor_tex, floor_tile, floor_rough = FLOORS.get(floor_type, FLOORS["madera"])
 floor_tint = hex_rgba(COLORS[floor_info["color"]]) if floor_info.get("color") in COLORS else None
 floor_mat = pbr_material(f"piso_{floor_tex}_{floor_info.get('color')}", roughness=floor_rough, maps=floor_tex, scale=1 / floor_tile, tint=floor_tint)
 
+# Acabados con textura para muros y techo (mismas texturas CC0 que el visor): ladrillo y concreto aparente
+FINISHES = {"ladrillo": ("brick_wall_02", 1.4, 0.9), "concreto": ("concrete_wall_004", 2.2, 0.85)}
+
+
+def finish_mat(info):
+    kind = (catalog_materials.get((info or {}).get("materialId") or "") or {}).get("type")
+    if kind not in FINISHES:
+        return None
+    tex, tile_m, rough = FINISHES[kind]
+    return pbr_material(f"acabado_{tex}", roughness=rough, maps=tex, scale=1 / tile_m)
+
+
+walls_finish = finish_mat(surfaces.get("walls"))
+if walls_finish is not None:
+    wall_mat = walls_finish
+accent = surfaces.get("accentWall") or {}
+accent_mat = finish_mat(accent)
+WALL_MATS = {w_: (accent_mat if accent_mat is not None and accent.get("wall") == w_ else wall_mat) for w_ in EDGES}
+
 shell = bpy.data.objects.new("habitacion", None)
 link(shell)
 
-# Piso y techo (un poco mas grandes para que queden bajo los muros)
-box(shell, (L + 2 * WALL_T, W + 2 * WALL_T, 0.02), (L / 2, W / 2, -0.01), floor_mat, name="piso")
-ceiling_mat = plain("techo", hex_rgba("#f7f5f0"), 0.95)
-box(shell, (L + 2 * WALL_T, W + 2 * WALL_T, 0.05), (L / 2, W / 2, H + 0.025), ceiling_mat, name="techo")
+# Piso y techo (un poco mas grandes para que queden bajo los muros; en planta libre, con la forma del contorno)
+ceiling_mat = finish_mat(surfaces.get("ceiling")) or plain("techo", hex_rgba("#f7f5f0"), 0.95)
+if FREEFORM:
+    _poly = outline.polygon(room)
+    slab(shell, _poly, -0.02, 0.0, floor_mat, "piso")
+    slab(shell, _poly, H, H + 0.05, ceiling_mat, "techo")
+else:
+    box(shell, (L + 2 * WALL_T, W + 2 * WALL_T, 0.02), (L / 2, W / 2, -0.01), floor_mat, name="piso")
+    box(shell, (L + 2 * WALL_T, W + 2 * WALL_T, 0.05), (L / 2, W / 2, H + 0.025), ceiling_mat, name="techo")
 
 # Huecos por pared: (desde, hasta, abajo, arriba) en m
-openings = {w_: [] for w_ in ("sur", "norte", "oeste", "este")}
+openings = {w_: [] for w_ in EDGES}
 for dr in room.get("doors", []):
     openings[dr["wall"]].append((cm(dr["position"]), cm(dr["position"] + dr["width"]), 0.0, cm(min(DOOR_H_CM, room["height"]))))
 for wn in room.get("windows", []):
@@ -596,21 +680,22 @@ for wn in room.get("windows", []):
 
 baseboard_mat = plain("zoclo", hex_rgba("#fbfaf7"), 0.6)
 for wall, holes in openings.items():
-    _, _, _, length = wall_frame(wall)
-    cuts = sorted({0.0, length, *[c for h_ in holes for c in (h_[0], h_[1])]})
+    length = cm(EDGES[wall].length)
+    cuts = sorted({0.0, length, *arc_cuts(EDGES[wall]), *[c for h_ in holes for c in (h_[0], h_[1])]})
     for a, b in zip(cuts, cuts[1:]):
         if b - a < 1e-4:
             continue
         hole = next((h_ for h_ in holes if h_[0] <= a + 1e-6 and h_[1] >= b - 1e-6), None)
+        wmat = WALL_MATS[wall]
         if hole is None:
-            piece(shell, wall, a, b, 0, H, wall_mat)
+            piece(shell, wall, a, b, 0, H, wmat)
             piece(shell, wall, a, b, 0, 0.08, baseboard_mat, thick=0.012, inset=0.012, name="zoclo")
         else:
             if hole[2] > 0:
-                piece(shell, wall, a, b, 0, hole[2], wall_mat)
+                piece(shell, wall, a, b, 0, hole[2], wmat)
                 piece(shell, wall, a, b, 0, 0.08, baseboard_mat, thick=0.012, inset=0.012, name="zoclo")
             if hole[3] < H:
-                piece(shell, wall, a, b, hole[3], H, wall_mat)
+                piece(shell, wall, a, b, hole[3], H, wmat)
 
 # Puertas: marco y hoja de madera cerrada
 door_wood = wood("madera_clara")
@@ -619,12 +704,11 @@ for dr in room.get("doors", []):
     wall = dr["wall"]
     a, b = cm(dr["position"]), cm(dr["position"] + dr["width"])
     dh = cm(min(DOOR_H_CM, room["height"]))
-    piece(shell, wall, a + 0.01, b - 0.01, 0, dh - 0.01, door_wood, thick=0.04, inset=-0.04, name="puerta")
+    pieces(shell, wall, a + 0.01, b - 0.01, 0, dh - 0.01, door_wood, thick=0.04, inset=-0.04, name="puerta")
     piece(shell, wall, a - 0.05, a, 0, dh + 0.05, trim, thick=0.02, inset=0.02, name="marco")
     piece(shell, wall, b, b + 0.05, 0, dh + 0.05, trim, thick=0.02, inset=0.02, name="marco")
-    piece(shell, wall, a - 0.049, b + 0.049, dh, dh + 0.05, trim, thick=0.021, inset=0.021, name="marco")
-    o, along, out, _ = wall_frame(wall)
-    knob = o + along * (b - 0.1) - out * 0.03
+    pieces(shell, wall, a - 0.049, b + 0.049, dh, dh + 0.05, trim, thick=0.021, inset=0.021, name="marco")
+    knob = epoint(EDGES[wall], b - 0.1) - out_normal(EDGES[wall], a, b) * 0.03
     cylinder(shell, 0.025, 0.02, (knob.x, knob.y, dh * 0.48), metal("gris"), verts=16, name="manija")
 
 # Ventanas: marco, parteluz y vidrio (sin refraccion para que el sol entre)
@@ -650,12 +734,12 @@ for wn in room.get("windows", []):
     z1 = z0 + cm(min(wn.get("height") or WINDOW_H_CM, room["height"] - wn["sillHeight"] - 10))
     f = 0.04
     for (pa, pb, pz0, pz1) in [(a, b, z0, z0 + f), (a, b, z1 - f, z1), (a, a + f, z0, z1), (b - f, b, z0, z1), ((a + b) / 2 - f / 2, (a + b) / 2 + f / 2, z0, z1)]:
-        piece(shell, wall, pa, pb, pz0, pz1, frame_mat, thick=0.06, inset=-0.03, name="marco_ventana")
-    piece(shell, wall, a + f, b - f, z0 + f, z1 - f, glass, thick=0.006, inset=-0.06, name="vidrio")
-    piece(shell, wall, a - 0.02, b + 0.02, z0 - 0.03, z0, plain("repisa_ventana", hex_rgba("#f2efe9"), 0.4), thick=0.18, inset=0.06, name="repisa")
+        pieces(shell, wall, pa, pb, pz0, pz1, frame_mat, thick=0.06, inset=-0.03, name="marco_ventana")
+    pieces(shell, wall, a + f, b - f, z0 + f, z1 - f, glass, thick=0.006, inset=-0.06, name="vidrio")
+    pieces(shell, wall, a - 0.02, b + 0.02, z0 - 0.03, z0, plain("repisa_ventana", hex_rgba("#f2efe9"), 0.4), thick=0.18, inset=0.06, name="repisa")
     # Portal de luz: ayuda a Cycles a muestrear el cielo que entra por la ventana (menos ruido)
-    o, along, out, _ = wall_frame(wall)
-    c = o + along * ((a + b) / 2) + out * 0.005
+    out = out_normal(EDGES[wall], a, b)
+    c = epoint(EDGES[wall], (a + b) / 2) + out * 0.005
     ld = bpy.data.lights.new("portal_ventana", "AREA")
     ld.shape = "RECTANGLE"
     ld.size, ld.size_y = b - a, z1 - z0
@@ -668,6 +752,52 @@ for wn in room.get("windows", []):
 
 for col in room.get("columns", []):
     box(shell, (cm(col["width"]), cm(col["depth"]), H), (cm(col["x"] + col["width"] / 2), cm(col["y"] + col["depth"] / 2), H / 2), wall_mat, name=f"columna_{col['id']}")
+
+# Escaleras flotantes: peldanos de madera, zanca y barandal de acero del lado abierto (igual que el visor)
+STEP_RISE_M = 0.18  # [SUPUESTO] igual que el visor
+
+
+def bar(parent, a, b, r, mat, name="barandal"):
+    """Cilindro entre dos puntos (m)."""
+    va, vb = Vector(a), Vector(b)
+    d = vb - va
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=r, depth=d.length, location=(va + vb) / 2)
+    o = bpy.context.active_object
+    o.name = name
+    o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+    o.data.materials.append(mat)
+    o.parent = parent
+    return o
+
+
+stair_wood = wood("madera_clara")
+steel = metal("negro")
+for st in room.get("stairs", []) or []:
+    X, Y, SW, SD = cm(st["x"]), cm(st["y"]), cm(st["width"]), cm(st["depth"])
+    up = st["ascends"]
+    along_x = up in ("este", "oeste")
+    run, across = (SW, SD) if along_x else (SD, SW)
+    n = max(3, round(H / STEP_RISE_M))
+    rise, tread = H / n, run / n
+
+    def at(u, v, z, up=up, X=X, Y=Y, SW=SW, SD=SD):
+        return {"norte": (X + v, Y + u, z), "sur": (X + v, Y + SD - u, z),
+                "este": (X + u, Y + v, z), "oeste": (X + SW - u, Y + v, z)}[up]
+
+    grp = bpy.data.objects.new(f"escalera_{st['id']}", None)
+    link(grp, shell)
+    size = (tread * 0.94, across, 0.05) if along_x else (across, tread * 0.94, 0.05)
+    for i in range(n):
+        box(grp, size, at((i + 0.5) * tread, across / 2, (i + 1) * rise - 0.025), stair_wood, bevel=0.004, name="peldano")
+    # Barandal del lado mas lejos de los muros
+    gap_low = Y if along_x else X
+    gap_high = (W - (Y + SD)) if along_x else (L - (X + SW))
+    rail_v = across - 0.04 if gap_high > gap_low else 0.04
+    bar(grp, at(0, rail_v, 0), at(run, rail_v, H - 0.05), 0.035, steel, name="zanca")
+    for i in [i for i in range(n) if i % 3 == 0 or i == n - 1]:
+        base = at((i + 0.5) * tread, rail_v, (i + 1) * rise)
+        bar(grp, base, (base[0], base[1], base[2] + 0.9), 0.012, steel, name="poste")
+    bar(grp, at(0.5 * tread, rail_v, rise + 0.9), at((n - 0.5) * tread, rail_v, n * rise + 0.9), 0.02, steel, name="pasamanos")
 
 # ----------------------------------------------------------------------------- muebles
 
@@ -749,7 +879,8 @@ sky.sky_type = "NISHITA"
 sky.sun_elevation = math.radians(35)
 sky.sun_intensity = 0.35
 win = room["windows"][0] if room.get("windows") else None
-sun_dir_out = wall_frame(win["wall"])[2] if win else Vector((0, 1, 0))
+sun_dir_out = (out_normal(EDGES[win["wall"]], cm(win["position"]), cm(win["position"] + win["width"]))
+               if win and win["wall"] in EDGES else Vector((0, 1, 0)))
 # El sol viene desde afuera de la primera ventana (igual que el visor)
 sky.sun_rotation = math.atan2(sun_dir_out.x, sun_dir_out.y)
 bg = world.node_tree.nodes["Background"]
@@ -779,6 +910,58 @@ link(fill_o)
 # ----------------------------------------------------------------------------- camara y render
 
 VIEWS = {"so": (0.35, 0.35), "se": (L - 0.35, 0.35), "ne": (L - 0.35, W - 0.35), "no": (0.35, W - 0.35)}
+CENTER = (L / 2, W / 2)
+if FREEFORM:
+    # En planta libre la esquina de la caja envolvente puede quedar fuera (la esquina que le falta a una L):
+    # la camara se acerca al centro del piso hasta quedar dentro, a 35 cm o mas de los muros.
+    _pm = [(x / 100, y / 100) for x, y in outline.polygon(room)]
+
+    def _inside(q):
+        c = False
+        for i in range(len(_pm)):
+            (ax, ay), (bx, by) = _pm[i], _pm[i - 1]
+            if (ay > q[1]) != (by > q[1]) and q[0] < (bx - ax) * (q[1] - ay) / (by - ay) + ax:
+                c = not c
+        return c
+
+    def _clearance(q):
+        best = 1e9
+        for i in range(len(_pm)):
+            (ax, ay), (bx, by) = _pm[i - 1], _pm[i]
+            dx, dy = bx - ax, by - ay
+            ln2 = dx * dx + dy * dy or 1e-9
+            tt = max(0.0, min(1.0, ((q[0] - ax) * dx + (q[1] - ay) * dy) / ln2))
+            best = min(best, math.hypot(q[0] - (ax + dx * tt), q[1] - (ay + dy * tt)))
+        return best
+
+    _a = sum(_pm[i - 1][0] * _pm[i][1] - _pm[i][0] * _pm[i - 1][1] for i in range(len(_pm))) / 2
+    _cx = sum((_pm[i - 1][0] + _pm[i][0]) * (_pm[i - 1][0] * _pm[i][1] - _pm[i][0] * _pm[i - 1][1]) for i in range(len(_pm))) / (6 * _a)
+    _cy = sum((_pm[i - 1][1] + _pm[i][1]) * (_pm[i - 1][0] * _pm[i][1] - _pm[i][0] * _pm[i - 1][1]) for i in range(len(_pm))) / (6 * _a)
+    CENTER = (_cx, _cy)
+    # Cada vista se toma desde la esquina CONVEXA real mas cercana a esa esquina de la caja envolvente,
+    # metida 50 cm hacia dentro por la bisectriz (como un fotografo en la esquina del cuarto).
+    _ov = [(v["x"] / 100, v["y"] / 100) for v in room["outline"]]
+    _corners = []
+    for i in range(len(_ov)):
+        (px, py), (cx_, cy_), (nx_, ny_) = _ov[i - 1], _ov[i], _ov[(i + 1) % len(_ov)]
+        e1 = Vector((cx_ - px, cy_ - py, 0)).normalized()
+        e2 = Vector((nx_ - cx_, ny_ - cy_, 0)).normalized()
+        if e1.x * e2.y - e1.y * e2.x <= 1e-6:
+            continue  # esquina interior (reflex) o recta: ahi no cabe la camara
+        bis = (e2 - e1).normalized()
+        q = (cx_ + bis.x * 0.5, cy_ + bis.y * 0.5)
+        if _inside(q) and _clearance(q) >= 0.3:
+            _corners.append(q)
+    for k, (vx, vy) in list(VIEWS.items()):
+        if _corners:
+            VIEWS[k] = min(_corners, key=lambda q: math.hypot(q[0] - vx, q[1] - vy))
+            continue
+        for s_ in range(41):
+            f_ = s_ / 40
+            q = (vx + (_cx - vx) * f_, vy + (_cy - vy) * f_)
+            if _inside(q) and _clearance(q) >= 0.35:
+                VIEWS[k] = q
+                break
 names = list(VIEWS) if args.views == "all" else [v.strip() for v in args.views.split(",")]
 
 cam_data = bpy.data.cameras.new("camara")
@@ -810,7 +993,14 @@ design_id = state["design"]["id"]
 def aim(view):
     x, y = VIEWS[view]
     cam.location = (x, y, EYE_M)
-    target = Vector((L / 2 + (L / 2 - x) * 0.25, W / 2 + (W / 2 - y) * 0.25, 0.75))
+    target = Vector((CENTER[0] + (CENTER[0] - x) * 0.25, CENTER[1] + (CENTER[1] - y) * 0.25, 0.75))
+    if FREEFORM:
+        d = Vector((CENTER[0] - x, CENTER[1] - y, 0))
+        if d.length < 1e-6:
+            d = Vector((1, 1, 0))
+        reach = max(d.length * 1.25, 3.0)
+        d.normalize()
+        target = Vector((x + d.x * reach, y + d.y * reach, 0.9))
     cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
 
 

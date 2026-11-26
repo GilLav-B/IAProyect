@@ -163,13 +163,33 @@ public class DesignEngine(CatalogState catalog, Rules? rules = null)
                     if (p.Dimensions.Height > window.SillHeight
                         && r.Overlaps(Geometry.WindowZone(room, window, _rules.WindowAccessCm)))
                         result.Add(Term.C("bloquea_ventana", Term.A(o.InstanceId), Term.A(window.Id)));
+        foreach (var (o, p, r) in placed)
+            if (OccupiesFloor(p))
+                foreach (var stair in room.Stairs)
+                    if (r.Overlaps(Geometry.StairRect(stair)))
+                        result.Add(Term.C("sobre_escalera", Term.A(o.InstanceId), Term.A(stair.Id)));
+        foreach (var (o, p, r) in placed)
+            if (OccupiesFloor(p))
+                foreach (var stair in room.Stairs)
+                    if (r.Overlaps(Geometry.StairFootZone(stair, _rules.StairAccessCm)))
+                        result.Add(Term.C("bloquea_escalera", Term.A(o.InstanceId), Term.A(stair.Id)));
 
         var occupied = placed.Where(x => OccupiesFloor(x.Product)).Sum(x => x.Rect.Area);
-        var floor = room.Length * room.Width;
-        if (floor > 0 && (decimal)occupied / floor > _rules.MaxOccupancy)
-            result.Add(Term.C("exceso_muebles", occupied % floor == 0
-                ? Term.N((decimal)(occupied / floor))
-                : Term.F(occupied / floor)));
+        if (RoomOutline.IsFreeform(room))
+        {
+            // area_piso_cm2/2 en planta libre es un flotante: T / Piso tambien
+            var floorArea = RoomOutline.FloorArea(room);
+            if (floorArea > 0 && occupied / floorArea > (double)_rules.MaxOccupancy)
+                result.Add(Term.C("exceso_muebles", Term.F(occupied / floorArea)));
+        }
+        else
+        {
+            var floor = room.Length * room.Width;
+            if (floor > 0 && (decimal)occupied / floor > _rules.MaxOccupancy)
+                result.Add(Term.C("exceso_muebles", occupied % floor == 0
+                    ? Term.N((decimal)(occupied / floor))
+                    : Term.F(occupied / floor)));
+        }
 
         foreach (var (o, p, _) in placed)
             if (!_rules.CategoryAllowed(room.SpaceType, p.Category))
@@ -245,6 +265,12 @@ public class DesignEngine(CatalogState catalog, Rules? rules = null)
         foreach (var window in room.Windows)
             if (p.Dimensions.Height > window.SillHeight && r.Overlaps(Geometry.WindowZone(room, window, _rules.WindowAccessCm)))
                 yield return Term.C("bloquea_ventana", Term.A(window.Id));
+        foreach (var stair in room.Stairs)
+            if (r.Overlaps(Geometry.StairRect(stair)))
+                yield return Term.C("sobre_escalera", Term.A(stair.Id));
+        foreach (var stair in room.Stairs)
+            if (r.Overlaps(Geometry.StairFootZone(stair, _rules.StairAccessCm)))
+                yield return Term.C("bloquea_escalera", Term.A(stair.Id));
     }
 
     private bool Fits(RoomState room, ProductState p)
@@ -335,7 +361,8 @@ public class DesignEngine(CatalogState catalog, Rules? rules = null)
 
     // ---------------------------------------------------------------- colocar un mueble nuevo
 
-    private static readonly HashSet<string> PositionReasons = ["fuera_de_habitacion", "colision_con", "bloquea_puerta", "bloquea_ventana"];
+    private static readonly HashSet<string> PositionReasons =
+        ["fuera_de_habitacion", "colision_con", "bloquea_puerta", "bloquea_ventana", "sobre_escalera", "bloquea_escalera"];
 
     /// <summary>
     /// Busca donde poner un producto nuevo: recorre la habitacion en una rejilla (cm) y las 4 rotaciones,
@@ -378,6 +405,8 @@ public class DesignEngine(CatalogState catalog, Rules? rules = null)
     private static double PlacementScore(RoomState room, ProductState p, int x, int y, int rot, (int A, int B) dims)
     {
         double cx = x + dims.A / 2.0, cy = y + dims.B / 2.0;
+        if (RoomOutline.IsFreeform(room))
+            return FreeformScore(room, p, cx, cy, rot, dims);
         if (AgainstWall.Contains(p.Category))
         {
             var (gap, along, wallMid) = rot switch
@@ -393,6 +422,41 @@ public class DesignEngine(CatalogState catalog, Rules? rules = null)
         {
             double dx = Math.Min(cx, room.Length - cx), dy = Math.Min(cy, room.Width - cy);
             return dx * dx + dy * dy;
+        }
+        return Math.Pow(cx - room.Length / 2.0, 2) + Math.Pow(cy - room.Width / 2.0, 2);
+    }
+
+    /// <summary>
+    /// Puntaje en planta libre: contra la pared = la espalda (segun la rotacion) lo mas cerca posible de un muro,
+    /// aunque sea curvo o en diagonal; en esquina = cerca de un vertice del contorno; lo demas = cerca del centro
+    /// de la caja envolvente.
+    /// </summary>
+    private static double FreeformScore(RoomState room, ProductState p, double cx, double cy, int rot, (int A, int B) dims)
+    {
+        var poly = RoomOutline.Polygon(room);
+        double MinDist(Pt q)
+        {
+            var best = double.MaxValue;
+            for (var i = 0; i < poly.Count; i++)
+                best = Math.Min(best, RoomOutline.DistToSegment(q, poly[i], poly[(i + 1) % poly.Count]));
+            return best;
+        }
+        if (AgainstWall.Contains(p.Category))
+        {
+            // Centro de la espalda: lado contrario al frente (0 mira al sur -> espalda al norte)
+            var back = rot switch
+            {
+                0 => new Pt(cx, cy + dims.B / 2.0),
+                90 => new Pt(cx - dims.A / 2.0, cy),
+                180 => new Pt(cx, cy - dims.B / 2.0),
+                _ => new Pt(cx + dims.A / 2.0, cy),
+            };
+            return MinDist(back) * 10;
+        }
+        if (InCorner.Contains(p.Category))
+        {
+            var c = new Pt(cx, cy);
+            return RoomOutline.Edges(room).Min(e => (e.A - c).Length);
         }
         return Math.Pow(cx - room.Length / 2.0, 2) + Math.Pow(cy - room.Width / 2.0, 2);
     }

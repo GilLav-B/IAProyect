@@ -35,11 +35,13 @@ internal class RoomConfiguration : IEntityTypeConfiguration<Room>
         b.Property(x => x.MeasurementSource).HasMaxLength(20).HasDefaultValue("medidas_usuario");
         b.Property(x => x.SurfacesJson).HasColumnName("surfaces").HasColumnType("jsonb");
         b.Property(x => x.CommercialJson).HasColumnName("commercial").HasColumnType("jsonb");
+        b.Property(x => x.OutlineJson).HasColumnName("outline").HasColumnType("jsonb");
 
         b.HasOne(x => x.Project).WithMany(p => p.Rooms).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(x => x.Doors).WithOne().HasForeignKey(d => d.RoomId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(x => x.Windows).WithOne().HasForeignKey(w => w.RoomId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(x => x.Columns).WithOne().HasForeignKey(c => c.RoomId).OnDelete(DeleteBehavior.Cascade);
+        b.HasMany(x => x.Stairs).WithOne().HasForeignKey(s => s.RoomId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(x => x.Requirements).WithOne().HasForeignKey(r => r.RoomId).OnDelete(DeleteBehavior.Cascade);
     }
 }
@@ -50,7 +52,7 @@ internal class RoomDoorConfiguration : IEntityTypeConfiguration<RoomDoor>
     {
         b.ToTable("room_doors", t =>
         {
-            t.HasCheckConstraint("ck_room_doors_wall", Check.In("wall", DomainValues.Walls));
+            t.HasCheckConstraint("ck_room_doors_wall", Check.Wall("wall"));
             t.HasCheckConstraint("ck_room_doors_size", "position_cm >= 0 AND width_cm > 0");
         });
         b.HasKey(x => new { x.RoomId, x.Id });
@@ -65,7 +67,7 @@ internal class RoomWindowConfiguration : IEntityTypeConfiguration<RoomWindow>
     {
         b.ToTable("room_windows", t =>
         {
-            t.HasCheckConstraint("ck_room_windows_wall", Check.In("wall", DomainValues.Walls));
+            t.HasCheckConstraint("ck_room_windows_wall", Check.Wall("wall"));
             t.HasCheckConstraint("ck_room_windows_size",
                 "position_cm >= 0 AND width_cm > 0 AND sill_height_cm >= 0 AND (height_cm IS NULL OR height_cm > 0)");
         });
@@ -83,6 +85,21 @@ internal class RoomColumnConfiguration : IEntityTypeConfiguration<RoomColumn>
             t.HasCheckConstraint("ck_room_columns_size", "x_cm >= 0 AND y_cm >= 0 AND width_cm > 0 AND depth_cm > 0"));
         b.HasKey(x => new { x.RoomId, x.Id });
         b.Property(x => x.Id).HasMaxLength(64);
+    }
+}
+
+internal class RoomStairConfiguration : IEntityTypeConfiguration<RoomStair>
+{
+    public void Configure(EntityTypeBuilder<RoomStair> b)
+    {
+        b.ToTable("room_stairs", t =>
+        {
+            t.HasCheckConstraint("ck_room_stairs_size", "x_cm >= 0 AND y_cm >= 0 AND width_cm > 0 AND depth_cm > 0");
+            t.HasCheckConstraint("ck_room_stairs_ascends", Check.In("ascends", DomainValues.Walls));
+        });
+        b.HasKey(x => new { x.RoomId, x.Id });
+        b.Property(x => x.Id).HasMaxLength(64);
+        b.Property(x => x.Ascends).HasMaxLength(10);
     }
 }
 

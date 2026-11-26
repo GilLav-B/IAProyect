@@ -65,6 +65,7 @@ public static class StateMapper
         Id = r.Id, ProjectId = projectId, Name = r.Name, SpaceType = r.SpaceType,
         LengthCm = r.Length, WidthCm = r.Width, HeightCm = r.Height, MeasurementSource = r.MeasurementSource,
         SurfacesJson = Json(r.Surfaces), CommercialJson = Json(r.Commercial),
+        OutlineJson = r.Outline is null ? null : JsonSerializer.Serialize(r.Outline, StateJson.Options),
         Doors = r.Doors.Select(d => new RoomDoor { RoomId = r.Id, Id = d.Id, Wall = d.Wall, PositionCm = d.Position, WidthCm = d.Width }).ToList(),
         Windows = r.Windows.Select(w => new RoomWindow
         {
@@ -74,6 +75,10 @@ public static class StateMapper
         Columns = r.Columns.Select(c => new RoomColumn
         {
             RoomId = r.Id, Id = c.Id, XCm = c.X, YCm = c.Y, WidthCm = c.Width, DepthCm = c.Depth
+        }).ToList(),
+        Stairs = r.Stairs.Select(s => new RoomStair
+        {
+            RoomId = r.Id, Id = s.Id, XCm = s.X, YCm = s.Y, WidthCm = s.Width, DepthCm = s.Depth, Ascends = s.Ascends
         }).ToList(),
         Requirements = requirements.Select(q => ToEntity(q, r.Id)).ToList()
     };
@@ -90,12 +95,15 @@ public static class StateMapper
         Id = r.Id, Name = r.Name, SpaceType = r.SpaceType,
         Length = r.LengthCm, Width = r.WidthCm, Height = r.HeightCm, MeasurementSource = r.MeasurementSource,
         Surfaces = Element(r.SurfacesJson), Commercial = Element(r.CommercialJson),
+        Outline = r.OutlineJson is null ? null : JsonSerializer.Deserialize<List<OutlineVertex>>(r.OutlineJson, StateJson.Options),
         Doors = r.Doors.OrderBy(d => d.Id, StringComparer.Ordinal)
             .Select(d => new DoorState { Id = d.Id, Wall = d.Wall, Position = d.PositionCm, Width = d.WidthCm }).ToList(),
         Windows = r.Windows.OrderBy(w => w.Id, StringComparer.Ordinal)
             .Select(w => new WindowState { Id = w.Id, Wall = w.Wall, Position = w.PositionCm, Width = w.WidthCm, SillHeight = w.SillHeightCm, Height = w.HeightCm }).ToList(),
         Columns = r.Columns.OrderBy(c => c.Id, StringComparer.Ordinal)
-            .Select(c => new ColumnState { Id = c.Id, X = c.XCm, Y = c.YCm, Width = c.WidthCm, Depth = c.DepthCm }).ToList()
+            .Select(c => new ColumnState { Id = c.Id, X = c.XCm, Y = c.YCm, Width = c.WidthCm, Depth = c.DepthCm }).ToList(),
+        Stairs = r.Stairs.OrderBy(s => s.Id, StringComparer.Ordinal)
+            .Select(s => new StairState { Id = s.Id, X = s.XCm, Y = s.YCm, Width = s.WidthCm, Depth = s.DepthCm, Ascends = s.Ascends }).ToList()
     };
 
     public static RequirementState ToState(Requirement q) => new()

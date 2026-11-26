@@ -22,6 +22,13 @@
       "description": "Altura de piso a techo (cm).",
       "$ref": "common.schema.json#/$defs/cmPositive"
     },
+    "outline": {
+      "description": "Planta libre (opcional). Vertices en cm en sentido antihorario; el lado K va del vertice K al siguiente y se llama mK. bulge = flecha del arco en cm (0 = recto, > 0 se curva hacia afuera, < 0 hacia adentro; maximo medio lado). La caja envolvente debe ir de (0,0) a (length,width). Sin outline el cuarto es el rectangulo length x width con paredes norte/sur/este/oeste.",
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/vertex" }
+    },
     "measurementSource": {
       "$ref": "common.schema.json#/$defs/measurementSource",
       "default": "medidas_usuario"
@@ -40,6 +47,12 @@
       "items": { "$ref": "#/$defs/column" },
       "default": []
     },
+    "stairs": {
+      "description": "Escaleras (elemento estructural): huella en planta y hacia donde suben. Los muebles no van encima ni al pie.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/stair" },
+      "default": []
+    },
     "surfaces": {
       "description": "Acabados actuales de piso, muros y techo.",
       "type": "object",
@@ -47,7 +60,8 @@
       "properties": {
         "floor": { "$ref": "#/$defs/surface" },
         "walls": { "$ref": "#/$defs/surface" },
-        "ceiling": { "$ref": "#/$defs/surface" }
+        "ceiling": { "$ref": "#/$defs/surface" },
+        "accentWall": { "$ref": "#/$defs/accentWall" }
       }
     },
     "commercial": {
@@ -61,6 +75,16 @@
     }
   },
   "$defs": {
+    "vertex": {
+      "type": "object",
+      "required": ["x", "y"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "$ref": "common.schema.json#/$defs/cm" },
+        "y": { "$ref": "common.schema.json#/$defs/cm" },
+        "bulge": { "description": "Flecha del arco del lado que sale de este vertice (cm). 0 = recto.", "type": "integer", "default": 0 }
+      }
+    },
     "door": {
       "type": "object",
       "required": ["id", "wall", "position", "width"],
@@ -69,7 +93,7 @@
         "id": { "$ref": "common.schema.json#/$defs/id" },
         "wall": { "$ref": "common.schema.json#/$defs/wall" },
         "position": {
-          "description": "Distancia desde el inicio de la pared (x en sur/norte, y en oeste/este), cm.",
+          "description": "Distancia desde el inicio de la pared (x en sur/norte, y en oeste/este; en planta libre, desde el vertice donde empieza el muro, medida sobre el muro aunque sea curvo), cm.",
           "$ref": "common.schema.json#/$defs/cm"
         },
         "width": { "$ref": "common.schema.json#/$defs/cmPositive" }
@@ -104,6 +128,30 @@
         "y": { "$ref": "common.schema.json#/$defs/cm" },
         "width": { "$ref": "common.schema.json#/$defs/cmPositive" },
         "depth": { "$ref": "common.schema.json#/$defs/cmPositive" }
+      }
+    },
+    "stair": {
+      "type": "object",
+      "required": ["id", "x", "y", "width", "depth", "ascends"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/id" },
+        "x": { "$ref": "common.schema.json#/$defs/cm" },
+        "y": { "$ref": "common.schema.json#/$defs/cm" },
+        "width": { "description": "Medida en x (este-oeste).", "$ref": "common.schema.json#/$defs/cmPositive" },
+        "depth": { "description": "Medida en y (sur-norte).", "$ref": "common.schema.json#/$defs/cmPositive" },
+        "ascends": { "description": "Hacia donde sube. El pie queda del lado contrario.", "$ref": "common.schema.json#/$defs/cardinal" }
+      }
+    },
+    "accentWall": {
+      "description": "Muro con acabado distinto (ej. ladrillo aparente).",
+      "type": "object",
+      "required": ["wall"],
+      "additionalProperties": false,
+      "properties": {
+        "wall": { "$ref": "common.schema.json#/$defs/wall" },
+        "materialId": { "$ref": "common.schema.json#/$defs/id" },
+        "color": { "$ref": "common.schema.json#/$defs/color" }
       }
     },
     "surface": {

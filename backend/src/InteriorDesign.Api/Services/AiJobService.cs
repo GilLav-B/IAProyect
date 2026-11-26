@@ -196,6 +196,70 @@ public class AiJobService(
         return (await GetAsync(job.Id, ct))!;
     }
 
+    /// <summary>
+    /// Leer la forma del cuarto (planta libre: L, diagonales, curvas, puertas, ventanas, escaleras) de una foto o un plano.
+    /// La IA solo propone; el resultado se revisa con RoomRules y el usuario decide si crea una version con esa forma.
+    /// </summary>
+    public async Task<AiJob> StartSpaceAsync(DesignState s, byte[] image, string contentType, string? note, CancellationToken ct)
+    {
+        var job = await NewJobAsync("espacio", s.Design.Id, new { note, imageType = contentType, imageBytes = image.Length }, ct);
+        await SaveUploadAsync(job.Id, image, contentType, ct);
+        await DispatchAsync(job, AiOptions.ProposalsWebhook, new
+        {
+            jobId = job.Id,
+            callbackUrl = CallbackUrl(job.Id),
+            kind = "espacio",
+            // Medidas actuales como referencia de escala (la foto no trae escala; el plano a veces trae cotas)
+            context = new
+            {
+                current = new
+                {
+                    spaceType = s.Room.SpaceType, lengthCm = s.Room.Length, widthCm = s.Room.Width, heightCm = s.Room.Height,
+                    freeform = RoomOutline.IsFreeform(s.Room),
+                },
+                spaceTypes = Domain.DomainValues.SpaceTypes,
+                limits = new { minSideCm = RoomRules.MinSide, maxSideCm = RoomRules.MaxSide, minHeightCm = RoomRules.MinHeight, maxHeightCm = RoomRules.MaxHeight, maxVertices = RoomRules.MaxVertices },
+            },
+            note,
+            imageDataUrl = $"data:{contentType};base64,{Convert.ToBase64String(image)}",
+        }, ct);
+        return (await GetAsync(job.Id, ct))!;
+    }
+
+    /// <summary>
+    /// Crea una version nueva (con su propio cuarto) con la forma que leyo la IA o con la que el usuario corrigio
+    /// en la vista previa. Se normaliza y se revisa con RoomRules otra vez. La original no se toca.
+    /// </summary>
+    public async Task<(DesignState? Created, List<string> Errors)> ApplySpaceAsync(AiJob job, RoomState? edited, CancellationToken ct)
+    {
+        if (job.Type != "espacio" || job.ResultJson is null) return (null, []);
+        var result = JsonSerializer.Deserialize<JsonElement>(job.ResultJson, Json);
+        RoomState room;
+        if (edited is not null)
+        {
+            room = RoomOutline.Normalize(edited);
+        }
+        else
+        {
+            if (!result.TryGetProperty("valid", out var v) || !v.GetBoolean()) return (null, []);
+            room = result.GetProperty("room").Deserialize<RoomState>(Json)!;
+        }
+        var errors = RoomRules.Validate(room);
+        if (errors.Count > 0) return (null, errors);
+        if (await designs.LoadAsync(job.DesignId, ct) is not { } x) return (null, []);
+        var s = x.State;
+        s.Room = room;
+        s.Room.Id = DesignService.NewId("h");
+        s.Design.ParentId = s.Design.Id;
+        s.Design.Id = DesignService.NewId("d");
+        s.Design.Name = "Forma leida por IA";
+        s.Design.Revision = 0;
+        s.Design.Favorite = false;
+        s.History = [];
+        var how = edited is null ? "confirmada por el usuario" : "corregida y confirmada por el usuario";
+        return (await designs.Repo.CreateAsync(s, $"IA: forma del cuarto leida de una imagen (muros, puertas y ventanas); {how}", "IA", ct), []);
+    }
+
     /// <summary>Render exacto en Blender (Cycles) del DesignState validado. La IA no interviene en la geometria.</summary>
     public async Task<AiJob> StartBlenderAsync(DesignState s, DesignEngine engine, string views, string quality, CancellationToken ct)
     {
@@ -318,6 +382,25 @@ public class AiJobService(
                         result.Seconds,
                         caption = "Render de Blender generado directo del DesignState (medidas y posiciones exactas).",
                     }, "Render listo", null, ct);
+                    break;
+                }
+                case "espacio":
+                {
+                    var response = data.Value.Deserialize<AiSpace.Response>(Json)!;
+                    if (await designs.LoadAsync(job.DesignId, ct) is not { } x) throw new InvalidOperationException("El diseno ya no existe.");
+                    var room = AiSpace.BuildRoom(x.State.Room, response);
+                    var errors = RoomRules.Validate(room);
+                    await CompleteAsync(id, new
+                    {
+                        summary = response.Summary,
+                        confidence = response.Confidence,
+                        notes = response.Notes,
+                        room,
+                        valid = errors.Count == 0,
+                        errors,
+                        walls = RoomOutline.Edges(room).Select(e => new { id = e.Id, lengthCm = Math.Round(e.Length), curved = e.Bulge != 0 }),
+                        floorAreaM2 = Math.Round(RoomOutline.FloorArea(room) / 10000, 2),
+                    }, errors.Count == 0 ? "Forma lista para revisar" : "La forma tiene errores", null, ct);
                     break;
                 }
                 case "chat":

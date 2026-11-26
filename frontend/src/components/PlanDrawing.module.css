@@ -129,3 +129,35 @@
 .thumb .door {
   stroke-width: 5;
 }
+
+/* Escaleras: contorno grafito, peldanos y flecha de subida */
+.stair {
+  fill: #f1efe9;
+  stroke: var(--text);
+  stroke-width: 2.5;
+}
+
+.tread {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.arrow {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.thumb .stair {
+  stroke-width: 4;
+}
+
+.thumb .tread {
+  stroke-width: 2.5;
+}
+
+.thumb .arrow {
+  stroke-width: 4;
+}

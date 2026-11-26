@@ -9,6 +9,7 @@ import type {
   HistoryEntry,
   Saving,
   DesignState,
+  Room,
   RoomWithRequirements,
   Move,
   MoveBatchResult,
@@ -143,6 +144,11 @@ export const api = {
 
   /** Copiar un diseno de referencia (imagen) en este cuarto. Al terminar crea una version nueva. */
   aiReference: (id: string, image: File, note: string) => postImage(`/api/designs/${id}/ai/reference`, image, "referencia", note),
+  /** Leer la forma del cuarto (planta libre) de una foto o un plano. No cambia nada hasta aplicarla. */
+  aiSpace: (id: string, image: File, note: string) => postImage(`/api/designs/${id}/ai/space`, image, "plano", note),
+  /** Crea una version nueva con la forma leida (cambio estructural confirmado por el usuario). */
+  aiApplySpace: (jobId: string, room?: Room) =>
+    request<{ newDesignId: string }>(`/api/ai/jobs/${jobId}/apply`, room ? { method: "POST", body: JSON.stringify({ room }) } : { method: "POST" }),
   /** Render realista con IA a partir de una captura del visor 3D (respeta el acomodo). */
   aiRender: (id: string, capture: Blob, note: string, visible: { instanceId: string; where: string }[], batch?: { id: string; view: number }) =>
     postImage(`/api/designs/${id}/ai/render`, capture, "vista.jpg", note, {

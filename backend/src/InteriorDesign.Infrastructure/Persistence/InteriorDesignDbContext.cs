@@ -10,6 +10,7 @@ public class InteriorDesignDbContext(DbContextOptions<InteriorDesignDbContext> o
     public DbSet<RoomDoor> RoomDoors => Set<RoomDoor>();
     public DbSet<RoomWindow> RoomWindows => Set<RoomWindow>();
     public DbSet<RoomColumn> RoomColumns => Set<RoomColumn>();
+    public DbSet<RoomStair> RoomStairs => Set<RoomStair>();
     public DbSet<Requirement> Requirements => Set<Requirement>();
     public DbSet<Provider> Providers => Set<Provider>();
     public DbSet<Product> Products => Set<Product>();

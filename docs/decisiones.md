@@ -254,3 +254,46 @@ ve el avance en vivo (SSE)**. n8n no toca nada en tiempo real (mover, rotar, col
 - Panel lateral con pestanas de icono y nombre fijas arriba; hojas de versiones que se desplazan en vez de aplastarse;
   mensajes con borde de color segun su tipo; sin emojis en titulos. Error 404 de un diseno con mensaje claro y boton a
   proyectos.
+
+## Atmos: navegacion, loft y escaleras (2026-11-12)
+
+- Nombre del producto: **Atmos**. Navegacion con **menu lateral** (Inicio, Proyectos, Nuevo proyecto) en vez de todo en
+  una sola pagina: `/` es el inicio con los disenos recientes y `/proyectos` lista los proyectos con portada.
+- **Escalera = elemento estructural** (`escalera/7` en `diseno.pl`, tabla `room_stairs`): huella en planta y hacia donde
+  sube. Conflictos nuevos: `sobre_escalera` (mueble encima de la huella) y `bloquea_escalera` (mueble en los 90 cm libres
+  al pie, lado contrario a donde sube; `[SUPUESTO]`). Mismo resultado en el motor C# y en Prolog (pruebas de equivalencia).
+- **Nuevo espacio `loft`** (domestico): sala + cocina abierta; basicos sofa, mesa de centro e isla.
+- **Acabados con textura** CC0 de Poly Haven (`brick_wall_02`, `concrete_wall_004`): materiales `ladrillo_001` y
+  `concreto_aparente_001` `[EJEMPLO]` para un muro de acento (`surfaces.accentWall`) y el techo. Se ven igual en el visor,
+  en Blender y se describen con palabras en los prompts de imagen.
+- Proyecto de ejemplo **Loft Atmos** (`proyecto_loft`, diseno `d_loft`) basado en la imagen de referencia del usuario:
+  8.00 x 6.00 m, techo de 3.20 m, escalera flotante al este, ladrillo al sur, concreto aparente arriba. Presupuesto de
+  $240,000 `[EJEMPLO]` (los acabados suben el total a $155k-$229k).
+
+## Planta libre: cuartos en L, diagonales y muros curvos (2026-11-12)
+
+- Decision del usuario: **planta libre + curvas** (techo plano) y **extender `diseno.pl`** para que Prolog y el motor
+  sigan dando el mismo resultado.
+- Modelo: `room.outline` = vertices `{x, y, bulge}` en cm, sentido antihorario. El muro `mK` va del vertice K al
+  siguiente; `bulge` = flecha del arco (0 recto, > 0 hacia afuera, maximo medio muro). `length`/`width` = caja
+  envolvente (con curvas). Sin `outline` todo sigue igual (rectangulo con paredes norte/sur/este/oeste). BD: columna
+  `rooms.outline` (jsonb) y paredes `m1..m999` permitidas en puertas y ventanas (migraciones `FreeformOutline`, `AiSpaceJob`).
+- Geometria comun (misma formula y mismo orden de operaciones en C# `RoomOutline`, Prolog seccion 11b, TypeScript
+  `lib/outline.ts` y Python `ai-service/app/outline.py`): arco por centro/radio a partir de cuerda y flecha, partido en
+  tramos iguales de maximo 10 cm (`parametro(paso_arco, 10)`, `[SUPUESTO]`).
+- Reglas: `fuera_de_habitacion` = la huella debe quedar dentro del contorno (esquinas dentro y ningun tramo del contorno
+  cruzandola); zonas de puerta y ventana en muros `mK` = rectangulo girado perpendicular a la cuerda; ocupacion con el
+  area real del piso. Pruebas de equivalencia con Prolog en 3 plantas libres (L, curva con puerta en el arco, L chica
+  con exceso de muebles) mas miles de propuestas.
+- IA: trabajo nuevo `espacio` ("Leer la forma del cuarto" en la pestana IA). Usa el mismo flujo de n8n
+  (`iaproyect-propuestas`) con `kind: "espacio"`. La IA propone; la API normaliza (antihorario, origen 0,0) y revisa con
+  `RoomRules`; solo al confirmar se crea **una version nueva con su propio cuarto** (cambio estructural explicito; la
+  version original no se toca).
+- Modelo para leer la forma: `OPENAI_SPACE_MODEL` (por defecto `gpt-5.4`), separado de `OPENAI_MODEL` (`gpt-5.4-mini`,
+  que sigue para propuestas y chat). Prueba con el mismo plano (2026-11-12): el mini no vio la curva y dio una forma
+  invalida; el grande dio una L valida con muro curvo y cotas correctas (7.00 x 5.50 m), pero puso la curva en otro muro.
+  La lectura es una ayuda: el usuario revisa la vista previa antes de crear la version.
+- **Corregir la forma leida** (2026-11-12): en la vista previa de "Leer la forma del cuarto" el usuario puede editar
+  vertices, curvas, puertas y ventanas (mismo editor que Nuevo proyecto, `components/ShapeEditor.tsx`). Los errores se
+  revisan al momento con las mismas reglas; al aplicar, la API recibe `{ room }`, la normaliza y la revisa otra vez con
+  `RoomRules` antes de crear la version (historial: "corregida y confirmada por el usuario").

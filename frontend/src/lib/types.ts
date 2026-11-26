@@ -8,14 +8,14 @@ export interface PriceRange {
 
 export interface Door {
   id: string;
-  wall: Wall;
+  wall: WallId;
   position: number;
   width: number;
 }
 
 export interface Window {
   id: string;
-  wall: Wall;
+  wall: WallId;
   position: number;
   width: number;
   sillHeight: number;
@@ -23,6 +23,8 @@ export interface Window {
 }
 
 export type Wall = "norte" | "sur" | "este" | "oeste";
+/** Pared: norte/sur/este/oeste en un rectangulo; m1..mN en planta libre (muro que sale del vertice K). */
+export type WallId = Wall | `m${number}`;
 
 export interface Room {
   id: string;
@@ -34,13 +36,36 @@ export interface Room {
   doors: Door[];
   windows: Window[];
   columns: { id: string; x: number; y: number; width: number; depth: number }[];
+  /** Escaleras (estructurales): huella en cm y hacia donde suben. */
+  stairs?: Stair[];
+  /** Planta libre (opcional): vertices antihorarios; el muro mK va del vertice K al siguiente. Sin outline = rectangulo. */
+  outline?: OutlineVertex[];
   measurementSource?: string;
   /** Acabados actuales: piso (material del catalogo y/o color) y color de muros. */
   surfaces?: {
     floor?: { materialId?: string; color?: string };
     walls?: { materialId?: string; color?: string };
     ceiling?: { materialId?: string; color?: string };
+    /** Muro con acabado distinto (ej. ladrillo aparente). */
+    accentWall?: { wall: WallId; materialId?: string; color?: string };
   };
+}
+
+/** Vertice del contorno (cm). bulge = flecha del arco del muro que sale de aqui (0 recto, > 0 hacia afuera). */
+export interface OutlineVertex {
+  x: number;
+  y: number;
+  bulge?: number;
+}
+
+/** Escalera: esquina suroeste (x,y), width en x, depth en y, y hacia donde sube (el pie queda del lado contrario). */
+export interface Stair {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  depth: number;
+  ascends: Wall;
 }
 
 /** Material del catalogo (pisos, pintura...). */
@@ -217,7 +242,7 @@ export interface RoomWithRequirements {
 
 // ---------- IA (Fase 5) ----------
 
-export type AiJobType = "referencia" | "chat" | "imagen" | "diseno" | "blender";
+export type AiJobType = "referencia" | "chat" | "imagen" | "diseno" | "blender" | "espacio";
 export type AiJobStatus = "pendiente" | "en_proceso" | "completado" | "fallido";
 
 /** Resultado de una propuesta de la IA despues de pasar por el motor. */
@@ -249,6 +274,14 @@ export interface AiJobResult {
   images?: { view: string; url: string; seconds: number }[];
   blendUrl?: string;
   seconds?: number;
+  /** espacio: forma del cuarto leida de una foto o plano (no se aplica hasta que el usuario lo confirma) */
+  confidence?: "alta" | "media" | "baja" | null;
+  notes?: string | null;
+  room?: Room;
+  valid?: boolean;
+  errors?: string[];
+  walls?: { id: string; lengthCm: number; curved: boolean }[];
+  floorAreaM2?: number;
 }
 
 export interface AiJob {

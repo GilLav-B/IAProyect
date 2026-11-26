@@ -25,14 +25,8 @@
 }
 
 .brand {
-  font-stretch: 125%;
-  font-weight: 750;
-  font-size: 16px;
-  color: var(--text);
-  text-decoration: none;
-  padding-right: 20px;
+  padding-right: 18px;
   border-right: 1px solid var(--line);
-  white-space: nowrap;
 }
 
 .heading {
@@ -1182,7 +1176,8 @@
   }
 
   .brand {
-    display: none;
+    padding-right: 0;
+    border-right: 0;
   }
 
   .tabsBar {

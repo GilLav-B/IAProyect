@@ -100,11 +100,27 @@ public class SchemaValidationTests
         { "habitacion con largo cero", n => n["room"]!["length"] = 0 },
         { "ventana sin antepecho", n => n["room"]!["windows"]![0]!.AsObject().Remove("sillHeight") },
         { "pared inexistente", n => n["room"]!["doors"]![0]!["wall"] = "arriba" },
+        { "muro de planta libre mal escrito", n => n["room"]!["doors"]![0]!["wall"] = "m0" },
+        { "contorno con 2 vertices", n => n["room"]!["outline"] = JsonNode.Parse("""[{"x":0,"y":0},{"x":520,"y":380}]""") },
+        { "vertice con decimales", n => n["room"]!["outline"] = JsonNode.Parse("""[{"x":0,"y":0},{"x":520.5,"y":0},{"x":0,"y":380}]""") },
         { "modo de presupuesto inexistente", n => n["design"]!["budgetMode"] = "gratis" },
         { "propiedad desconocida", n => n["objects"]![0]!["inventado"] = true },
         { "estructural no permitido", n => n["structuralConfirmations"] = new JsonArray("sofa") },
         { "fecha de historial invalida", n => n["history"] = new JsonArray(new JsonObject { ["date"] = "ayer", ["description"] = "x" }) },
     };
+
+    [Fact]
+    public void Cuarto_de_planta_libre_con_curva_es_valido()
+    {
+        var node = D1With(n =>
+        {
+            n["room"]!["outline"] = JsonNode.Parse("""[{"x":0,"y":0},{"x":520,"y":0,"bulge":0},{"x":520,"y":380,"bulge":-40},{"x":0,"y":380}]""");
+            n["room"]!["doors"]![0]!["wall"] = "m1";
+            n["room"]!["windows"]![0]!["wall"] = "m3";
+        });
+        var results = Evaluate(DesignState, node);
+        Assert.True(results.IsValid, Errors(results));
+    }
 
     [Theory]
     [MemberData(nameof(DesignStateInvalido))]

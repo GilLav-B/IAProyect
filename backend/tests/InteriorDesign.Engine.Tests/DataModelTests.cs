@@ -30,7 +30,7 @@ public class DataModelTests
         { "budgetCategory", DomainValues.BudgetCategories },
         { "materialType", DomainValues.MaterialTypes },
         { "structuralElement", DomainValues.StructuralElements },
-        { "wall", DomainValues.Walls },
+        { "cardinal", DomainValues.Walls },
         { "priority", DomainValues.Priorities },
         { "budgetMode", DomainValues.BudgetModes },
         { "measurementSource", DomainValues.MeasurementSources },
@@ -63,7 +63,7 @@ public class DataModelTests
             {
                 "ai_jobs", "design_history", "design_materials", "design_objects", "designs", "materials",
                 "products", "projects", "providers", "requirements", "room_columns",
-                "room_doors", "room_windows", "rooms"
+                "room_doors", "room_stairs", "room_windows", "rooms"
             },
             tables);
     }

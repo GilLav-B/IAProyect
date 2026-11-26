@@ -4,7 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError, API_URL } from "@/lib/api";
 import { describe } from "@/lib/reasons";
-import type { AiJob, AiOutcome } from "@/lib/types";
+import { edges, floorArea } from "@/lib/outline";
+import { roomErrors } from "@/lib/rules";
+import type { AiJob, AiOutcome, DesignState, Product, Room } from "@/lib/types";
+import { PlanDrawing } from "./PlanDrawing";
+import { OpeningsEditor, OutlineEditor } from "./ShapeEditor";
 import type { Shot, ViewMode } from "./scene/RoomScene";
 import { label } from "@/lib/units";
 import editor from "./Editor.module.css";
@@ -196,6 +200,172 @@ function ReferenceSection({ designId, busy, onError }: Pick<Props, "designId" | 
               <span className={styles.status}>{result.applied ?? 0} cambios aplicados</span>
             </div>
           )}
+        </>
+      )}
+    </div>
+  );
+}
+
+const CONFIDENCE: Record<string, string> = { alta: "alta", media: "media", baja: "baja: revisa las medidas" };
+const NO_PRODUCTS = new Map<string, Product>();
+
+/**
+ * Leer la forma real del cuarto (L, diagonales, curvas, puertas, ventanas, escaleras) de una foto o un plano.
+ * La IA propone; el sistema la revisa con sus reglas; si la aceptas se crea una version nueva con su propio cuarto.
+ */
+function SpaceSection({ designId, busy, onError }: Pick<Props, "designId" | "busy" | "onError">) {
+  const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
+  const [picked, setPicked] = useState<{ file: File; url: string } | null>(null);
+  const [note, setNote] = useState("");
+  const [applying, setApplying] = useState(false);
+  const [editing, setEditing] = useState(false);
+  // Correcciones del usuario sobre la forma que leyo la IA (por trabajo)
+  const [edits, setEdits] = useState<{ jobId: string; room: Room } | null>(null);
+  const [job, setStarted] = useJob();
+  const running = !!job && !isDone(job);
+
+  useEffect(() => () => {
+    if (picked) URL.revokeObjectURL(picked.url);
+  }, [picked]);
+
+  const pick = (f: File | undefined) => {
+    if (!f) return;
+    if (!IMAGE_TYPES.includes(f.type)) return onError("La imagen debe ser JPG, PNG o WEBP.");
+    if (f.size > MAX_IMAGE_MB * 1024 * 1024) return onError(`La imagen no debe pasar de ${MAX_IMAGE_MB} MB.`);
+    setPicked({ file: f, url: URL.createObjectURL(f) });
+    setStarted(null);
+  };
+
+  const start = async () => {
+    if (!picked) return;
+    try {
+      setStarted(await api.aiSpace(designId, picked.file, note.trim()));
+    } catch (e) {
+      onError(errorText(e));
+    }
+  };
+
+  const apply = async () => {
+    if (!job) return;
+    setApplying(true);
+    try {
+      const r = await api.aiApplySpace(job.id, edited ? room ?? undefined : undefined);
+      router.push(`/designs/${r.newDesignId}`);
+    } catch (e) {
+      onError(errorText(e));
+      setApplying(false);
+    }
+  };
+
+  const result = job?.status === "completado" ? job.result : null;
+  const edited = !!job && edits?.jobId === job.id;
+  // Forma que se ve y se aplica: la corregida por el usuario o la que leyo la IA
+  const room: Room | null = edited ? edits!.room : (result?.room ?? null);
+  const setRoom = (r: Room) => job && setEdits({ jobId: job.id, room: r });
+  // Con correcciones, los errores se revisan aqui mismo (mismas reglas que el backend); el backend revisa otra vez al aplicar
+  const errors = edited && room ? roomErrors(room) : (result?.errors ?? []);
+  const valid = edited ? errors.length === 0 : !!result?.valid;
+  const preview: DesignState | null = room
+    ? {
+        project: { id: "preview", name: "Forma leida", type: "domestico" },
+        design: { id: "preview", name: "Forma leida", style: "moderno", budgetMode: "ajustar", revision: 0 },
+        room,
+        objects: [],
+      }
+    : null;
+
+  return (
+    <div className={styles.section}>
+      <h4>Leer la forma del cuarto</h4>
+      <span className={styles.status}>
+        Sube una foto o un plano (aunque el cuarto sea en L, con muros en diagonal o curvos). La IA propone la forma con sus puertas,
+        ventanas y escaleras; tu la revisas y decides si creas una version con esa forma. La version actual no se toca.
+      </span>
+      <div
+        className={styles.drop}
+        role="button"
+        tabIndex={0}
+        onClick={() => input.current?.click()}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && input.current?.click()}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          pick(e.dataTransfer.files[0]);
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob:) */}
+        {picked ? <img src={picked.url} alt="Foto o plano del cuarto" className={styles.thumb} /> : null}
+        <span>{picked ? `${picked.file.name} · clic para cambiarla` : "Arrastra la foto o el plano aqui o haz clic (JPG, PNG o WEBP, max. 8 MB)"}</span>
+        <input ref={input} type="file" accept={IMAGE_TYPES.join(",")} hidden onChange={(e) => pick(e.target.files?.[0])} />
+      </div>
+      <textarea
+        className={styles.textarea}
+        placeholder="Ayuda con la escala (opcional): ej. 'el muro largo mide 6 m, el techo 2.70 m, el muro del fondo es curvo'"
+        value={note}
+        maxLength={500}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <div className={styles.row}>
+        <button type="button" className={styles.primary} disabled={!picked || busy || running} onClick={() => void start()}>
+          {running ? "Leyendo…" : "Leer la forma"}
+        </button>
+      </div>
+      <JobStatus job={job} />
+      {result && (
+        <>
+          {result.summary && (
+            <p className={styles.summary}>
+              <strong>La IA ve:</strong> {result.summary}
+            </p>
+          )}
+          {result.confidence && <span className={styles.status}>Confianza: {CONFIDENCE[result.confidence] ?? result.confidence}</span>}
+          {result.notes && <span className={styles.status}>Notas: {result.notes}</span>}
+          {preview && (
+            <div className={styles.planPreview}>
+              <PlanDrawing state={preview} products={NO_PRODUCTS} />
+              <span className={styles.status}>
+                {(preview.room.length / 100).toFixed(2)} × {(preview.room.width / 100).toFixed(2)} m · {(floorArea(preview.room) / 10000).toFixed(2)} m² de
+                piso · {edges(preview.room).length} muros
+                {edges(preview.room).some((w) => w.bulge !== 0) ? " (con curvas)" : ""}
+              </span>
+            </div>
+          )}
+          {room && (
+            <div className={styles.row}>
+              <button type="button" className={styles.secondary} onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+                {editing ? "Ocultar correcciones" : "Corregir la forma"}
+              </button>
+              {edited && (
+                <button type="button" className={styles.secondary} onClick={() => setEdits(null)}>
+                  Volver a la de la IA
+                </button>
+              )}
+            </div>
+          )}
+          {room && editing && (
+            <div className={styles.planPreview}>
+              <strong>Contorno</strong>
+              <OutlineEditor room={room} onChange={setRoom} />
+              <strong>Puertas y ventanas</strong>
+              <OpeningsEditor room={room} onChange={setRoom} />
+            </div>
+          )}
+          {errors.length > 0 && (
+            <ul className={styles.outcomes}>
+              {errors.map((e, i) => (
+                <li key={i}>
+                  <span className={styles.rejected}>⛔ {e}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className={styles.row}>
+            <button type="button" className={styles.primary} disabled={!valid || applying} onClick={() => void apply()}>
+              {applying ? "Creando…" : edited ? "Crear version con mis correcciones" : "Crear version con esta forma"}
+            </button>
+            {!valid && <span className={styles.status}>Corrige la forma aqui arriba o vuelve a leerla con otra foto.</span>}
+          </div>
         </>
       )}
     </div>
@@ -531,6 +701,7 @@ export function AiPanel(props: Props) {
         onError={props.onError}
       />
       <BlenderSection designId={props.designId} objectCount={props.objectCount} busy={props.busy} onError={props.onError} />
+      <SpaceSection designId={props.designId} busy={props.busy} onError={props.onError} />
       <ReferenceSection designId={props.designId} busy={props.busy} onError={props.onError} />
       <ChatSection designId={props.designId} busy={props.busy} onApplied={props.onApplied} onError={props.onError} />
       <p className={editor.hint}>La IA solo propone: el motor valida cada cambio y tu decides.</p>

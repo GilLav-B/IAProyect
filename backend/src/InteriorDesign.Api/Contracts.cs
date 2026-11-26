@@ -126,3 +126,6 @@ public record PrologComparison(
     string? EngineWarnings, string? PrologWarnings,
     string? EngineTotal, string? PrologTotal,
     string? Error = null);
+
+/// <summary>Aplicar la forma leida por la IA; Room = la forma corregida por el usuario (opcional).</summary>
+public record ApplySpaceRequest(RoomState? Room);

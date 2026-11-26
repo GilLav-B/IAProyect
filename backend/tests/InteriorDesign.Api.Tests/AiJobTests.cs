@@ -109,6 +109,116 @@ public class AiJobTests(ApiFixture fx)
     }
 
     [PostgresFact]
+    public async Task Leer_forma_de_un_plano_se_revisa_y_solo_se_aplica_en_version_nueva()
+    {
+        var id = await Duplicate("d4");
+        using var form = new MultipartFormDataContent();
+        var image = new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        image.Headers.ContentType = new("image/png");
+        form.Add(image, "image", "plano.png");
+        var start = await Http.PostAsync($"/api/designs/{id}/ai/space", form);
+        Assert.Equal(HttpStatusCode.Accepted, start.StatusCode);
+        var jobId = (await Json(start))["id"]!.GetValue<string>();
+
+        // La IA regresa una L con un muro curvo, en sentido HORARIO y movida de (0,0): el sistema la normaliza
+        await Callback($"/api/ai/jobs/{jobId}/result", new
+        {
+            ok = true,
+            data = new
+            {
+                summary = "Sala en L con muro curvo", confidence = "media", spaceType = (string?)null, heightCm = 280,
+                vertices = new[]
+                {
+                    new { x = 100, y = 50, bulge = 0 }, new { x = 100, y = 550, bulge = 0 }, new { x = 400, y = 550, bulge = 0 },
+                    new { x = 400, y = 350, bulge = 0 }, new { x = 700, y = 350, bulge = 60 }, new { x = 700, y = 50, bulge = 0 },
+                },
+                doors = new[] { new { wall = "m6", position = 100, width = 90, sillHeight = (int?)null, height = (int?)null } },
+                windows = Array.Empty<object>(), stairs = Array.Empty<object>(), notes = "medidas aproximadas",
+            },
+        });
+
+        var job = await Json(await Http.GetAsync($"/api/ai/jobs/{jobId}"));
+        Assert.Equal("completado", job["status"]!.GetValue<string>());
+        var result = job["result"]!;
+        Assert.True(result["valid"]!.GetValue<bool>(), result["errors"]!.ToJsonString());
+        var room = result["room"]!;
+        // Movida a (0,0); la curva de 60 cm hacia afuera alarga la caja: 600 + 60 = 660 x 500
+        Assert.Equal(0, room["outline"]!.AsArray().Min(v => v!["x"]!.GetValue<int>()));
+        Assert.Equal(0, room["outline"]!.AsArray().Min(v => v!["y"]!.GetValue<int>()));
+        Assert.Equal(660, room["length"]!.GetValue<int>());
+        Assert.Equal(500, room["width"]!.GetValue<int>());
+        Assert.Equal(280, room["height"]!.GetValue<int>());
+        // Al invertir el orden la puerta sigue en el muro sur (ahora m6) y se mide desde el otro extremo: 600 - 100 - 90
+        Assert.Equal("m6", room["doors"]![0]!["wall"]!.GetValue<string>());
+        Assert.Equal(410, room["doors"]![0]!["position"]!.GetValue<int>());
+
+        // Nada cambia hasta que el usuario aplica; al aplicar se crea una version con su propio cuarto
+        var before = await Json(await Http.GetAsync($"/api/designs/{id}"));
+        Assert.Null(before["room"]!["outline"]);
+        var apply = await Http.PostAsync($"/api/ai/jobs/{jobId}/apply", null);
+        Assert.Equal(HttpStatusCode.OK, apply.StatusCode);
+        var newId = (await Json(apply))["newDesignId"]!.GetValue<string>();
+        var created = await Json(await Http.GetAsync($"/api/designs/{newId}"));
+        Assert.Equal(6, created["room"]!["outline"]!.AsArray().Count);
+        Assert.NotEqual(before["room"]!["id"]!.GetValue<string>(), created["room"]!["id"]!.GetValue<string>());
+        Assert.Equal(id, created["design"]!["parentId"]!.GetValue<string>());
+        var original = await Json(await Http.GetAsync($"/api/designs/{id}"));
+        Assert.Null(original["room"]!["outline"]);
+    }
+
+    [PostgresFact]
+    public async Task Forma_con_errores_solo_se_aplica_si_el_usuario_la_corrige()
+    {
+        var id = await Duplicate("d4");
+        using var form = new MultipartFormDataContent();
+        var image = new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        image.Headers.ContentType = new("image/png");
+        form.Add(image, "image", "plano.png");
+        var jobId = (await Json(await Http.PostAsync($"/api/designs/{id}/ai/space", form)))["id"]!.GetValue<string>();
+
+        // La IA pone la curva en el muro equivocado y una ventana fuera de su muro (m2 mide 2 m)
+        await Callback($"/api/ai/jobs/{jobId}/result", new
+        {
+            ok = true,
+            data = new
+            {
+                summary = "L", confidence = "media", spaceType = (string?)null, heightCm = (int?)null,
+                vertices = new[]
+                {
+                    new { x = 0, y = 0, bulge = 0 }, new { x = 700, y = 0, bulge = 0 }, new { x = 700, y = 200, bulge = 0 },
+                    new { x = 550, y = 200, bulge = 0 }, new { x = 550, y = 550, bulge = 0 }, new { x = 0, y = 550, bulge = 0 },
+                },
+                doors = Array.Empty<object>(),
+                windows = new[] { new { wall = "m2", position = 150, width = 120, sillHeight = (int?)90, height = (int?)null } },
+                stairs = Array.Empty<object>(), notes = "",
+            },
+        });
+        var job = await Json(await Http.GetAsync($"/api/ai/jobs/{jobId}"));
+        Assert.False(job["result"]!["valid"]!.GetValue<bool>());
+
+        // Sin correccion: no se aplica
+        Assert.Equal(HttpStatusCode.BadRequest, (await Http.PostAsync($"/api/ai/jobs/{jobId}/apply", null)).StatusCode);
+
+        // El usuario corrige: ventana dentro del muro y el muro de arriba (m5) curvo hacia afuera 80 cm
+        var room = job["result"]!["room"]!.DeepClone();
+        room["windows"]![0]!["position"] = 40;
+        room["outline"]![4]!["bulge"] = 80;
+        // Una correccion con error tambien se rechaza (y se explica)
+        var bad = room.DeepClone();
+        bad["outline"]![4]!["bulge"] = 900;
+        var rejected = await Http.PostAsJsonAsync($"/api/ai/jobs/{jobId}/apply", new { room = bad });
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Contains("curva", await rejected.Content.ReadAsStringAsync());
+
+        var apply = await Http.PostAsJsonAsync($"/api/ai/jobs/{jobId}/apply", new { room });
+        Assert.Equal(HttpStatusCode.OK, apply.StatusCode);
+        var created = await Json(await Http.GetAsync($"/api/designs/{(await Json(apply))["newDesignId"]!.GetValue<string>()}"));
+        Assert.Equal(80, created["room"]!["outline"]![4]!["bulge"]!.GetValue<int>());
+        Assert.Equal(630, created["room"]!["width"]!.GetValue<int>()); // 550 + la curva de 80 cm
+        Assert.Equal(40, created["room"]!["windows"]![0]!["position"]!.GetValue<int>());
+    }
+
+    [PostgresFact]
     public async Task Render_desde_captura_guarda_la_imagen_con_su_leyenda()
     {
         var id = await Duplicate("d1");

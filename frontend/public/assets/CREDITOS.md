@@ -35,3 +35,5 @@ Se descargan y optimizan con `npm run assets` (ver `scripts/fetch-assets.mjs`).
 
 Los muebles que no estan en esta lista (sofas, sillon, cama, TV, lamparas, alfombra, isla, cuadro,
 mesa y sillas de comedor, silla de oficina) se generan en codigo con medidas exactas del catalogo.
+| textures/brick_wall_02_* | Brick Wall 02 | ladrillo aparente (muro de acento) |
+| textures/concrete_wall_004_* | Concrete Wall 004 | concreto aparente (muros y techo) |

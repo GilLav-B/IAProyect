@@ -10,7 +10,7 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
-  title: "IAProyect - Diseno de interiores",
+  title: "Atmos - Diseno de interiores",
   description: "Disena tu espacio sobre medidas reales: editor 3D, propuestas con IA y presupuesto en pesos.",
 };
 

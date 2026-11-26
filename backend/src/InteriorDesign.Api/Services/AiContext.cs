@@ -27,6 +27,25 @@ public static class AiContext
                 heightCm = s.Room.Height,
                 doors = s.Room.Doors.Select(d => new { d.Id, d.Wall, positionCm = d.Position, widthCm = d.Width }),
                 windows = s.Room.Windows.Select(w => new { w.Id, w.Wall, positionCm = w.Position, widthCm = w.Width, sillHeightCm = w.SillHeight }),
+                // Escaleras: no se puede poner nada encima ni en la franja libre al pie (lado contrario a donde suben)
+                stairs = s.Room.Stairs.Select(st => new
+                {
+                    st.Id, xCm = st.X, yCm = st.Y, widthCm = st.Width, depthCm = st.Depth, ascends = st.Ascends,
+                    footClearanceCm = engine.Rules.StairAccessCm,
+                }),
+                // Forma real del cuarto. freeform = false: rectangulo lengthCm x widthCm. freeform = true: planta libre
+                // (L, diagonales, curvas): los muebles deben quedar DENTRO del contorno, no solo de la caja envolvente.
+                freeform = RoomOutline.IsFreeform(s.Room),
+                floorAreaCm2 = Math.Round(RoomOutline.FloorArea(s.Room)),
+                outline = s.Room.Outline?.Select(v => new { xCm = v.X, yCm = v.Y, bulgeCm = v.Bulge }),
+                walls = RoomOutline.Edges(s.Room).Select(e => new
+                {
+                    id = e.Id,
+                    fromCm = new { x = Math.Round(e.A.X), y = Math.Round(e.A.Y) },
+                    toCm = new { x = Math.Round(e.B.X), y = Math.Round(e.B.Y) },
+                    lengthCm = Math.Round(e.Length),
+                    curved = e.Bulge != 0,
+                }),
             },
             design = new { s.Design.Name, s.Design.Style, s.Design.BudgetMode },
             requirements = s.Requirements.Select(r => new { r.Priority, requirement = DesignEngine.RequirementTerm(r).ToString() }),

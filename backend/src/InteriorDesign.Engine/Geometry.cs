@@ -57,8 +57,10 @@ public readonly struct Footprint
         return true;
     }
 
-    /// <summary>Todas las esquinas dentro del cuarto.</summary>
-    public bool Inside(RoomState room) => AxisAligned
+    /// <summary>Todas las esquinas dentro del cuarto (en planta libre: dentro del contorno, rect_dentro/2).</summary>
+    public bool Inside(RoomState room) => RoomOutline.IsFreeform(room)
+        ? RoomOutline.ConvexInside(RoomOutline.Polygon(room), _corners.Select(c => new Pt(c.X, c.Y)).ToList())
+        : AxisAligned
         ? Bounds.X1 >= 0 && Bounds.Y1 >= 0 && Bounds.X2 <= room.Length && Bounds.Y2 <= room.Width
         : _corners.All(c => c.X >= -Eps && c.Y >= -Eps && c.X <= room.Length + Eps && c.Y <= room.Width + Eps);
 
@@ -123,8 +125,7 @@ public static class Geometry
         return Engine.Footprint.Rotated(bounds, (double)d.Width * d.Depth, corners);
     }
 
-    public static bool Inside(RoomState room, Rect r) =>
-        r.X1 >= 0 && r.Y1 >= 0 && r.X2 <= room.Length && r.Y2 <= room.Width;
+    public static bool Inside(RoomState room, Rect r) => Engine.Footprint.FromRect(r).Inside(room);
 
     public static bool Inside(RoomState room, Footprint f) => f.Inside(room);
 
@@ -138,10 +139,39 @@ public static class Geometry
         _ => throw new ArgumentException($"Pared desconocida: {wall}")
     };
 
-    /// <summary>Zona de abatimiento de la puerta: tan profunda como la puerta es ancha.</summary>
-    public static Rect DoorZone(RoomState room, DoorState door) =>
-        WallZone(room, door.Wall, door.Position, door.Width, door.Width);
+    /// <summary>
+    /// Zona libre de un muro como huella: rectangulo exacto en las paredes norte/sur/este/oeste (zona_pared/6) y
+    /// rectangulo girado (perpendicular a la cuerda) en los muros mK de planta libre (zona_muro/6).
+    /// </summary>
+    public static Footprint WallZoneShape(RoomState room, string wall, int position, int width, int depth)
+    {
+        if (wall is "sur" or "norte" or "oeste" or "este")
+            return Engine.Footprint.FromRect(WallZone(room, wall, position, width, depth));
+        var edge = RoomOutline.Edge(room, wall) ?? throw new ArgumentException($"Pared desconocida: {wall}");
+        var q = edge.Zone(position, width, depth);
+        var bounds = new Rect(
+            (int)Math.Floor(q.Min(p => p.X)), (int)Math.Floor(q.Min(p => p.Y)),
+            (int)Math.Ceiling(q.Max(p => p.X)), (int)Math.Ceiling(q.Max(p => p.Y)));
+        return Engine.Footprint.Rotated(bounds, (double)width * depth, q.Select(p => (p.X, p.Y)).ToArray());
+    }
 
-    public static Rect WindowZone(RoomState room, WindowState window, int accessCm) =>
-        WallZone(room, window.Wall, window.Position, window.Width, accessCm);
+    /// <summary>Zona de abatimiento de la puerta: tan profunda como la puerta es ancha.</summary>
+    public static Footprint DoorZone(RoomState room, DoorState door) =>
+        WallZoneShape(room, door.Wall, door.Position, door.Width, door.Width);
+
+    public static Footprint WindowZone(RoomState room, WindowState window, int accessCm) =>
+        WallZoneShape(room, window.Wall, window.Position, window.Width, accessCm);
+
+    /// <summary>rect_escalera/3: huella de la escalera.</summary>
+    public static Rect StairRect(StairState s) => new(s.X, s.Y, s.X + s.Width, s.Y + s.Depth);
+
+    /// <summary>zona_escalera/3: franja libre al pie (del lado contrario a donde sube).</summary>
+    public static Rect StairFootZone(StairState s, int accessCm) => s.Ascends switch
+    {
+        "norte" => new Rect(s.X, s.Y - accessCm, s.X + s.Width, s.Y),
+        "sur" => new Rect(s.X, s.Y + s.Depth, s.X + s.Width, s.Y + s.Depth + accessCm),
+        "este" => new Rect(s.X - accessCm, s.Y, s.X, s.Y + s.Depth),
+        "oeste" => new Rect(s.X + s.Width, s.Y, s.X + s.Width + accessCm, s.Y + s.Depth),
+        _ => throw new ArgumentException($"Direccion desconocida: {s.Ascends}")
+    };
 }

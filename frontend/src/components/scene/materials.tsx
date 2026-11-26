@@ -36,6 +36,17 @@ export const FLOORS = {
 
 export type FloorKind = keyof typeof FLOORS;
 
+/** Acabados de muro y techo con textura (tipo de material del catalogo). */
+export const WALL_FINISHES = {
+  ladrillo: { textures: pbr("brick_wall_02"), tileM: 1.4, roughness: 0.9 },
+  concreto: { textures: pbr("concrete_wall_004"), tileM: 2.2, roughness: 0.85 },
+} as const;
+
+export type WallFinish = keyof typeof WALL_FINISHES;
+
+export const wallFinishOf = (materialType?: string): WallFinish | undefined =>
+  materialType && materialType in WALL_FINISHES ? (materialType as WallFinish) : undefined;
+
 /** Tipo de piso a partir del tipo de material del catalogo (madera por defecto). */
 export const floorKindOf = (materialType?: string): FloorKind =>
   materialType && materialType in FLOORS ? (materialType as FloorKind) : "madera";

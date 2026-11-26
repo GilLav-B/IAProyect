@@ -30,6 +30,8 @@ public class PrologEquivalenceTests(ITestOutputHelper output)
 
     private static string Str(IEnumerable<Term> terms) => Term.L(terms).ToString();
 
+    private static OutlineVertex V(int x, int y, int bulge = 0) => new() { X = x, Y = y, Bulge = bulge };
+
     private static PlacedObject Obj(string inst, string catalogId, int x, int y, int rot = 0, string? color = null, bool locked = false)
     {
         var p = Engine.Product(catalogId);
@@ -100,7 +102,86 @@ public class PrologEquivalenceTests(ITestOutputHelper output)
             Obj("si1", "silla_oficina_001", 20, 170), Obj("li1", "librero_001", 200, 0, 90),
             Obj("li2", "librero_001", 250, 150), Obj("so", "sofa_002", 0, 0, 0, "gris"),
         ];
-        return [x1, x2, x3];
+
+        // x4: loft con escaleras (2026-11-11): muebles encima de una escalera, al pie de otra, isla de cocina permitida
+        var x4 = States.D4;
+        x4.Design.Id = "x4"; x4.Design.Style = "industrial"; x4.Room.Id = "hx4"; x4.Room.SpaceType = "loft";
+        x4.Room.Length = 600; x4.Room.Width = 450; x4.Room.Height = 300;
+        x4.Room.Doors = [new DoorState { Id = "p1", Wall = "sur", Position = 50, Width = 90 }];
+        x4.Room.Windows = [new WindowState { Id = "v1", Wall = "este", Position = 150, Width = 200, SillHeight = 40 }];
+        x4.Room.Stairs =
+        [
+            new StairState { Id = "e1", X = 0, Y = 170, Width = 100, Depth = 280, Ascends = "norte" },
+            new StairState { Id = "e2", X = 300, Y = 350, Width = 200, Depth = 100, Ascends = "este" },
+        ];
+        x4.Requirements = [Req("q1", "obligatorio", "presupuesto_max", r => r.Amount = 60000)];
+        x4.Objects =
+        [
+            Obj("so", "sofa_002", 0, 250, 90),        // encima de e1
+            Obj("me", "mesa_centro_001", 10, 100),    // al pie de e1 (y de 80 a 170)
+            Obj("is", "isla_001", 220, 360),          // al pie de e2 (x de 210 a 300)
+            Obj("si", "silla_comedor_001", 330, 200), // libre
+            Obj("al", "alfombra_001", 150, 120),      // no ocupa piso: puede ir al pie
+            Obj("pl", "planta_001", 560, 0),
+        ];
+        // x5: planta libre en L (2026-11-12): 600 x 500 sin la esquina noreste (300 x 200). Puerta en el muro m4
+        // (vertical de la esquina interior), ventana en m5. Muebles en la esquina que falta, cruzando la esquina
+        // interior, frente a las puertas y a la ventana.
+        var x5 = States.D4;
+        x5.Design.Id = "x5"; x5.Room.Id = "hx5"; x5.Room.SpaceType = "sala";
+        x5.Room.Length = 600; x5.Room.Width = 500; x5.Room.Height = 270;
+        x5.Room.Outline = [V(0, 0), V(600, 0), V(600, 300), V(300, 300), V(300, 500), V(0, 500)];
+        x5.Room.Doors =
+        [
+            new DoorState { Id = "p1", Wall = "m1", Position = 50, Width = 90 },
+            new DoorState { Id = "p2", Wall = "m4", Position = 50, Width = 80 },
+        ];
+        x5.Room.Windows = [new WindowState { Id = "v1", Wall = "m5", Position = 100, Width = 120, SillHeight = 90 }];
+        x5.Room.Stairs = [];
+        x5.Requirements = [Req("q1", "obligatorio", "presupuesto_max", r => r.Amount = 60000)];
+        x5.Objects =
+        [
+            Obj("fu", "mesa_centro_001", 400, 350),   // en la esquina que falta
+            Obj("cr", "sofa_001", 250, 200, 0),      // le cruza la esquina interior (300,300)
+            Obj("mt", "mesa_centro_001", 60, 10),    // frente a p1
+            Obj("lu", "lampara_001", 240, 370),      // frente a p2 (zona x 220-300, y 350-430)
+            Obj("li", "librero_001", 120, 470),      // frente a la ventana v1 (y 460-500)
+            Obj("ok", "sofa_003", 20, 200, 90),
+        ];
+
+        // x6: muro norte curvo hacia afuera (flecha 100): puerta sobre el arco (zona girada), ventana en m2
+        var x6 = States.D4;
+        x6.Design.Id = "x6"; x6.Room.Id = "hx6"; x6.Room.SpaceType = "sala";
+        x6.Room.Length = 600; x6.Room.Width = 500; x6.Room.Height = 270;
+        x6.Room.Outline = [V(0, 0), V(600, 0), V(600, 400, 100), V(0, 400)];
+        x6.Room.Doors =
+        [
+            new DoorState { Id = "p1", Wall = "m3", Position = 250, Width = 100 },
+            new DoorState { Id = "p2", Wall = "m1", Position = 400, Width = 90 },
+        ];
+        x6.Room.Windows = [new WindowState { Id = "v1", Wall = "m2", Position = 100, Width = 150, SillHeight = 40 }];
+        x6.Room.Stairs = [];
+        x6.Requirements = [Req("q1", "obligatorio", "presupuesto_max", r => r.Amount = 60000)];
+        x6.Objects =
+        [
+            Obj("a", "mesa_centro_001", 260, 400),   // bajo la puerta del arco
+            Obj("b", "librero_001", 0, 440),         // fuera: en x = 0 el arco esta en y = 400
+            Obj("c", "sofa_003", 200, 150),
+            Obj("d", "lampara_001", 570, 150),       // frente a la ventana
+            Obj("e", "planta_001", 520, 450),        // fuera: pasa el arco
+        ];
+
+        // x7: L chica (300 x 300 sin 150 x 150): exceso de muebles con area de piso flotante
+        var x7 = States.D4;
+        x7.Design.Id = "x7"; x7.Room.Id = "hx7"; x7.Room.SpaceType = "sala";
+        x7.Room.Length = 300; x7.Room.Width = 300; x7.Room.Height = 270;
+        x7.Room.Outline = [V(0, 0), V(300, 0), V(300, 150, 20), V(150, 150, -15), V(150, 300), V(0, 300)];
+        x7.Room.Doors = [];
+        x7.Room.Windows = [];
+        x7.Room.Stairs = [];
+        x7.Requirements = [];
+        x7.Objects = [Obj("s1", "sofa_001", 0, 0), Obj("s2", "sofa_002", 0, 100)];
+        return [x1, x2, x3, x4, x5, x6, x7];
     }
 
     private static List<DesignState> AllStates() => [States.D1, States.D2, States.D3, States.D4, .. Synthetic()];

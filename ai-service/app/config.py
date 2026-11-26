@@ -27,6 +27,8 @@ def _read_env_file(path: Path) -> dict[str, str]:
 class Settings:
     openai_api_key: str | None
     openai_model: str
+    # Modelo para leer la forma del cuarto de una foto o plano (vision mas precisa; se usa poco)
+    openai_space_model: str
     openai_image_model: str
     openai_image_quality: str
     callback_secret: str | None
@@ -45,6 +47,7 @@ def load_settings() -> Settings:
     return Settings(
         openai_api_key=env.get("OPENAI_API_KEY") or None,
         openai_model=env.get("OPENAI_MODEL") or "gpt-5.4-mini",
+        openai_space_model=env.get("OPENAI_SPACE_MODEL") or "gpt-5.4",
         openai_image_model=env.get("OPENAI_IMAGE_MODEL") or "gpt-image-2",
         openai_image_quality=env.get("OPENAI_IMAGE_QUALITY") or "high",
         callback_secret=env.get("N8N_CALLBACK_SECRET") or None,

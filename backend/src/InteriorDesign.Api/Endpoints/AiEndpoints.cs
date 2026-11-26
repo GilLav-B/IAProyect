@@ -73,6 +73,22 @@ public static class AiEndpoints
         }).WithSummary("Copiar un diseno de referencia (imagen de internet) en este cuarto. Crea una version nueva al terminar.")
           .DisableAntiforgery();
 
+        designs.MapPost("/space", async (string id, HttpRequest request, DesignService svc, AiJobService jobs, CancellationToken ct) =>
+        {
+            if (!request.HasFormContentType) return Results.BadRequest("Manda la imagen como multipart/form-data (campo 'image').");
+            var form = await request.ReadFormAsync(ct);
+            var file = form.Files.GetFile("image");
+            if (file is null || file.Length == 0) return Results.BadRequest("Falta la foto o el plano del cuarto (campo 'image').");
+            if (!ImageTypes.Contains(file.ContentType)) return Results.BadRequest("La imagen debe ser JPG, PNG o WEBP.");
+            if (file.Length > MaxImageBytes) return Results.BadRequest("La imagen no debe pasar de 8 MB.");
+            if (await svc.LoadAsync(id, ct) is not { } x) return Results.NotFound();
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms, ct);
+            var job = await jobs.StartSpaceAsync(x.State, ms.ToArray(), file.ContentType, form["note"].ToString(), ct);
+            return Results.Accepted($"/api/ai/jobs/{job.Id}", JobDto.From(job));
+        }).WithSummary("Leer la forma del cuarto (planta libre con curvas, puertas, ventanas, escaleras) de una foto o un plano. No cambia nada hasta aplicarla.")
+          .DisableAntiforgery();
+
         designs.MapPost("/chat", async (string id, ChatRequest req, DesignService svc, AiJobService jobs, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(req.Message)) return Results.BadRequest("Escribe una instruccion.");
@@ -190,11 +206,23 @@ public static class AiEndpoints
             return Results.NoContent();
         }).ExcludeFromDescription();
 
-        jobsGroup.MapPost("/{jobId}/apply", async (string jobId, AiJobService jobs, CancellationToken ct) =>
+        jobsGroup.MapPost("/{jobId}/apply", async (string jobId, HttpRequest request, AiJobService jobs, CancellationToken ct) =>
         {
             var job = await jobs.GetAsync(jobId, ct);
             if (job is null) return Results.NotFound();
-            if (job is not { Type: "chat", Status: "completado" }) return Results.BadRequest("Solo se aplican propuestas de chat completadas.");
+            if (job is { Type: "espacio", Status: "completado" })
+            {
+                // Cambio estructural confirmado por el usuario: version nueva con su propio cuarto.
+                // Puede mandar la forma corregida por el usuario ({ room }); si no, se usa la que leyo la IA.
+                RoomState? edited = null;
+                if (request.ContentLength > 0 || request.Headers.TransferEncoding.Count > 0)
+                    edited = (await request.ReadFromJsonAsync<ApplySpaceRequest>(StateJson.Options, ct))?.Room;
+                var (created, errors) = await jobs.ApplySpaceAsync(job, edited, ct);
+                if (created is null)
+                    return Results.BadRequest(errors.Count > 0 ? string.Join(" ", errors) : "La forma leida tiene errores: no se puede aplicar.");
+                return Results.Ok(new { newDesignId = created.Design.Id });
+            }
+            if (job is not { Type: "chat", Status: "completado" }) return Results.BadRequest("Solo se aplican propuestas de chat o formas de cuarto completadas.");
             if (await jobs.ApplyChatAsync(job, ct) is not { } r) return Results.NotFound();
             r.State.Budget = r.Engine.Budget(r.State);
             return Results.Ok(new

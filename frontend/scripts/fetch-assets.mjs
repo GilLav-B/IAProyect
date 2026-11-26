@@ -50,7 +50,9 @@ const TEXTURES = [
   ["brushed_concrete_2", ["Diffuse", "nor_gl", "Rough"]], // concreto pulido
   ["white_plaster_02", ["nor_gl", "Rough"]], // muros (el color lo pone la escena)
   ["cotton_jersey", ["nor_gl", "Rough"]], // telas (el color lo pone el configurador)
-  ["oak_veneer_01", ["Diffuse", "nor_gl", "Rough"]], // madera de muebles
+  ["oak_veneer_01", ["Diffuse", "nor_gl", "Rough"]], // madera de muebles y escalones
+  ["brick_wall_02", ["Diffuse", "nor_gl", "Rough"]], // ladrillo aparente (muro de acento)
+  ["concrete_wall_004", ["Diffuse", "nor_gl", "Rough"]], // concreto aparente (muros y techo)
 ];
 
 const HDRIS = ["brown_photostudio_02"];

@@ -9,6 +9,7 @@ import type { BudgetInfo, CatalogMaterial, DesignState, HistoryEntry, Move, Move
 import { fmtM, fmtMoney, fmtRange, label, rotateKeepingCenter } from "@/lib/units";
 import { AddFurniture } from "./AddFurniture";
 import { AiPanel } from "./AiPanel";
+import { AppMenu } from "./AppMenu";
 import { ExportPanel } from "./ExportPanel";
 import { BudgetPanel } from "./BudgetPanel";
 import { DecisionBox, type Decision } from "./DecisionBox";
@@ -16,8 +17,8 @@ import { HistoryPanel } from "./HistoryPanel";
 import { RequirementsPanel } from "./RequirementsPanel";
 import { VersionTabs } from "./VersionTabs";
 import { ConfigPanel } from "./ConfigPanel";
-import { Finishes } from "./Finishes";
-import { floorKindOf } from "./scene/materials";
+import { Finishes, type FinishPart, type FinishValue } from "./Finishes";
+import { floorKindOf, wallFinishOf } from "./scene/materials";
 import { RoomScene, type SceneCapture, type Shot, type ViewMode } from "./scene/RoomScene";
 import { RealisticViews } from "./RealisticViews";
 import styles from "./Editor.module.css";
@@ -326,12 +327,16 @@ export function Editor({ designId }: { designId: string }) {
   };
 
   /** Cambia un acabado de la habitacion (GET + PUT de la habitacion completa). */
-  const changeFinish = (part: "floor" | "walls", value: { materialId?: string; color?: string }) =>
+  const FINISH_TEXT: Record<FinishPart, string> = { floor: "Piso actualizado", walls: "Muros actualizados", ceiling: "Techo actualizado", accentWall: "Muro de acento actualizado" };
+  /** Cambia un acabado de la habitacion; value undefined lo quita (ej. sin muro de acento). */
+  const changeFinish = (part: FinishPart, value: FinishValue | undefined) =>
     void run(async () => {
       const current = await api.room(state!.room.id);
-      await api.updateRoom(current.room.id, { ...current, room: { ...current.room, surfaces: { ...current.room.surfaces, [part]: value } } });
+      const surfaces = { ...current.room.surfaces, [part]: value };
+      if (value === undefined) delete surfaces[part];
+      await api.updateRoom(current.room.id, { ...current, room: { ...current.room, surfaces } });
       setRoomVersion((v) => v + 1);
-    }, part === "walls" ? `Muros: ${label(value.color ?? "")}` : "Piso actualizado");
+    }, FINISH_TEXT[part]);
 
   /** Guarda los requisitos de la habitacion (aplica a todas sus versiones). */
   const saveRequirements = (next: Requirement[], okText = "Requisitos guardados") =>
@@ -381,7 +386,7 @@ export function Editor({ designId }: { designId: string }) {
     return (
       <main className={styles.center}>
         <p className={styles.error}>{loadError}</p>
-        <Link href="/" className={styles.centerLink}>
+        <Link href="/proyectos" className={styles.centerLink}>
           Ir a mis proyectos
         </Link>
       </main>
@@ -392,16 +397,24 @@ export function Editor({ designId }: { designId: string }) {
   const selectedProduct = selected ? productMap.get(selected.catalogId) : undefined;
   const canSave = hasDraft && !!currentCheck?.accepted && !busy;
   const floorKind = floorKindOf(materials.find((m) => m.id === state.room.surfaces?.floor?.materialId)?.type);
+  const typeOf = (id?: string) => materials.find((m) => m.id === id)?.type;
+  const accentWall = state.room.surfaces?.accentWall;
+  const accentKind = wallFinishOf(typeOf(accentWall?.materialId));
+  const finishes = {
+    walls: wallFinishOf(typeOf(state.room.surfaces?.walls?.materialId)),
+    accent: accentWall && accentKind ? { wall: accentWall.wall, kind: accentKind } : undefined,
+    ceiling: wallFinishOf(typeOf(state.room.surfaces?.ceiling?.materialId)),
+  };
 
   return (
     <div className={styles.layout}>
       <header className={styles.topbar}>
-        <Link href="/" className={styles.brand} aria-label="IAProyect, ir a mis proyectos">
-          IAProyect
-        </Link>
+        <div className={styles.brand}>
+          <AppMenu compact />
+        </div>
         <div className={styles.heading}>
           <nav className={styles.crumbs} aria-label="Ruta">
-            <Link href="/">Proyectos</Link>
+            <Link href="/proyectos">Proyectos</Link>
             <span aria-hidden="true">/</span>
             <span>{state.project.name}</span>
           </nav>
@@ -419,6 +432,7 @@ export function Editor({ designId }: { designId: string }) {
           view={view}
           state={shown}
           floorKind={floorKind}
+          finishes={finishes}
           products={productMap}
           selectedId={selectedId}
           conflictIds={conflictIds}

@@ -62,8 +62,22 @@ public class RoomState
     public List<DoorState> Doors { get; set; } = [];
     public List<WindowState> Windows { get; set; } = [];
     public List<ColumnState> Columns { get; set; } = [];
+    public List<StairState> Stairs { get; set; } = [];
+    /// <summary>
+    /// Planta libre (opcional): vertices en sentido antihorario; el lado K (muro mK) va del vertice K al siguiente.
+    /// Sin outline el cuarto es el rectangulo Length x Width con paredes norte/sur/este/oeste.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<OutlineVertex>? Outline { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Surfaces { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Commercial { get; set; }
+}
+
+/// <summary>Vertice del contorno (cm). Bulge = flecha del arco del lado que sale de aqui (0 = recto, &gt; 0 hacia afuera).</summary>
+public class OutlineVertex
+{
+    public int X { get; set; }
+    public int Y { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Bulge { get; set; }
 }
 
 public class DoorState
@@ -91,6 +105,17 @@ public class ColumnState
     public int Y { get; set; }
     public int Width { get; set; }
     public int Depth { get; set; }
+}
+
+/// <summary>Escalera (estructural): huella con esquina suroeste (X,Y), Width en x, Depth en y, y hacia donde sube.</summary>
+public class StairState
+{
+    public required string Id { get; set; }
+    public int X { get; set; }
+    public int Y { get; set; }
+    public int Width { get; set; }
+    public int Depth { get; set; }
+    public required string Ascends { get; set; }
 }
 
 /// <summary>Requisito con prioridad. Segun Type se usan unos campos u otros (ver Requirement en la BD).</summary>

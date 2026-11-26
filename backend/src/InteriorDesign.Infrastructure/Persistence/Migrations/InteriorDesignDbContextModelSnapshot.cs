@@ -98,7 +98,7 @@ namespace InteriorDesign.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_ai_jobs_status", "status IN ('pendiente', 'en_proceso', 'completado', 'fallido')");
 
-                            t.HasCheckConstraint("ck_ai_jobs_type", "type IN ('referencia', 'chat', 'imagen', 'diseno', 'blender')");
+                            t.HasCheckConstraint("ck_ai_jobs_type", "type IN ('referencia', 'chat', 'imagen', 'diseno', 'blender', 'espacio')");
                         });
                 });
 
@@ -163,7 +163,7 @@ namespace InteriorDesign.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_materials_price", "price_per_m2_min >= 0 AND price_per_m2_max >= price_per_m2_min");
 
-                            t.HasCheckConstraint("ck_materials_type", "type IN ('madera', 'marmol', 'concreto', 'ceramica', 'pintura', 'tela', 'metal', 'vidrio')");
+                            t.HasCheckConstraint("ck_materials_type", "type IN ('madera', 'marmol', 'concreto', 'ceramica', 'pintura', 'tela', 'metal', 'vidrio', 'ladrillo')");
                         });
                 });
 
@@ -284,7 +284,7 @@ namespace InteriorDesign.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_designs_revision", "revision >= 0");
 
-                            t.HasCheckConstraint("ck_designs_structural_confirmations", "structural_confirmations <@ ARRAY['muro', 'columna', 'puerta', 'ventana']::text[]");
+                            t.HasCheckConstraint("ck_designs_structural_confirmations", "structural_confirmations <@ ARRAY['muro', 'columna', 'puerta', 'ventana', 'escalera']::text[]");
 
                             t.HasCheckConstraint("ck_designs_style", "style IN ('moderno', 'minimalista', 'industrial', 'japandi', 'clasico')");
                         });
@@ -474,7 +474,7 @@ namespace InteriorDesign.Infrastructure.Persistence.Migrations
 
                     b.ToTable("design_objects", null, t =>
                         {
-                            t.HasCheckConstraint("ck_design_objects_material", "material IS NULL OR material IN ('madera', 'marmol', 'concreto', 'ceramica', 'pintura', 'tela', 'metal', 'vidrio')");
+                            t.HasCheckConstraint("ck_design_objects_material", "material IS NULL OR material IN ('madera', 'marmol', 'concreto', 'ceramica', 'pintura', 'tela', 'metal', 'vidrio', 'ladrillo')");
 
                             t.HasCheckConstraint("ck_design_objects_rotation", "rotation >= 0 AND rotation <= 359");
 
@@ -611,7 +611,7 @@ namespace InteriorDesign.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_products_kind", "kind IN ('real', 'conceptual')");
 
-                            t.HasCheckConstraint("ck_products_materials", "cardinality(materials) > 0 AND materials <@ ARRAY['madera', 'marmol', 'concreto', 'ceramica', 'pintura', 'tela', 'metal', 'vidrio']::text[]");
+                            t.HasCheckConstraint("ck_products_materials", "cardinality(materials) > 0 AND materials <@ ARRAY['madera', 'marmol', 'concreto', 'ceramica', 'pintura', 'tela', 'metal', 'vidrio', 'ladrillo']::text[]");
 
                             t.HasCheckConstraint("ck_products_price", "price_min >= 0 AND price_max >= price_min");
 
@@ -799,6 +799,10 @@ namespace InteriorDesign.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OutlineJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("outline");
+
                     b.Property<string>("ProjectId")
                         .IsRequired()
                         .HasColumnType("character varying(64)")
@@ -830,7 +834,7 @@ namespace InteriorDesign.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_rooms_measurement_source", "measurement_source IN ('medidas_usuario', 'planos', 'fotografias')");
 
-                            t.HasCheckConstraint("ck_rooms_space_type", "space_type IN ('sala', 'recamara', 'cocina', 'oficina', 'comedor')");
+                            t.HasCheckConstraint("ck_rooms_space_type", "space_type IN ('sala', 'recamara', 'cocina', 'oficina', 'comedor', 'loft')");
                         });
                 });
 
@@ -902,7 +906,51 @@ namespace InteriorDesign.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_room_doors_size", "position_cm >= 0 AND width_cm > 0");
 
-                            t.HasCheckConstraint("ck_room_doors_wall", "wall IN ('norte', 'sur', 'este', 'oeste')");
+                            t.HasCheckConstraint("ck_room_doors_wall", "wall IN ('norte', 'sur', 'este', 'oeste') OR wall ~ '^m[1-9][0-9]{0,2}$'");
+                        });
+                });
+
+            modelBuilder.Entity("InteriorDesign.Domain.Entities.RoomStair", b =>
+                {
+                    b.Property<string>("RoomId")
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("room_id");
+
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Ascends")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("ascends");
+
+                    b.Property<int>("DepthCm")
+                        .HasColumnType("integer")
+                        .HasColumnName("depth_cm");
+
+                    b.Property<int>("WidthCm")
+                        .HasColumnType("integer")
+                        .HasColumnName("width_cm");
+
+                    b.Property<int>("XCm")
+                        .HasColumnType("integer")
+                        .HasColumnName("x_cm");
+
+                    b.Property<int>("YCm")
+                        .HasColumnType("integer")
+                        .HasColumnName("y_cm");
+
+                    b.HasKey("RoomId", "Id")
+                        .HasName("pk_room_stairs");
+
+                    b.ToTable("room_stairs", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_room_stairs_ascends", "ascends IN ('norte', 'sur', 'este', 'oeste')");
+
+                            t.HasCheckConstraint("ck_room_stairs_size", "x_cm >= 0 AND y_cm >= 0 AND width_cm > 0 AND depth_cm > 0");
                         });
                 });
 
@@ -946,7 +994,7 @@ namespace InteriorDesign.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_room_windows_size", "position_cm >= 0 AND width_cm > 0 AND sill_height_cm >= 0 AND (height_cm IS NULL OR height_cm > 0)");
 
-                            t.HasCheckConstraint("ck_room_windows_wall", "wall IN ('norte', 'sur', 'este', 'oeste')");
+                            t.HasCheckConstraint("ck_room_windows_wall", "wall IN ('norte', 'sur', 'este', 'oeste') OR wall ~ '^m[1-9][0-9]{0,2}$'");
                         });
                 });
 
@@ -1097,6 +1145,16 @@ namespace InteriorDesign.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_room_doors_rooms_room_id");
                 });
 
+            modelBuilder.Entity("InteriorDesign.Domain.Entities.RoomStair", b =>
+                {
+                    b.HasOne("InteriorDesign.Domain.Entities.Room", null)
+                        .WithMany("Stairs")
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_room_stairs_rooms_room_id");
+                });
+
             modelBuilder.Entity("InteriorDesign.Domain.Entities.RoomWindow", b =>
                 {
                     b.HasOne("InteriorDesign.Domain.Entities.Room", null)
@@ -1132,6 +1190,8 @@ namespace InteriorDesign.Infrastructure.Persistence.Migrations
                     b.Navigation("Doors");
 
                     b.Navigation("Requirements");
+
+                    b.Navigation("Stairs");
 
                     b.Navigation("Windows");
                 });

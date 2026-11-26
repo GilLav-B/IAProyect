@@ -9,8 +9,9 @@ import { ToneMappingMode, type EffectComposer as EffectComposerImpl } from "post
 import type { DesignState, PlacedObject, Product, Room } from "@/lib/types";
 import { cmToM, rotatedDims } from "@/lib/units";
 import { Furniture } from "./Furniture";
-import { HDRI, type FloorKind } from "./materials";
-import { RoomShell } from "./RoomShell";
+import { HDRI, type FloorKind, type WallFinish } from "./materials";
+import { FinishMaterial, RoomShell, type RoomFinishes } from "./RoomShell";
+import { ceilingShape, onWallFrame } from "./wallGeometry";
 
 export type ViewMode = "3d" | "planta" | "foto";
 
@@ -97,6 +98,8 @@ interface Props {
   view: ViewMode;
   /** Tipo de piso (segun el material del catalogo elegido). */
   floorKind?: FloorKind;
+  /** Acabados con textura (ladrillo, concreto) de muros, muro de acento y techo. */
+  finishes?: RoomFinishes;
   products: Map<string, Product>;
   selectedId: string | null;
   conflictIds: Set<string>;
@@ -122,19 +125,13 @@ function sunPosition(room: Room): [number, number, number] {
   const W = cmToM(room.width);
   const H = cmToM(room.height);
   const win = room.windows[0];
-  if (!win) return [L * 0.2, H + 3.5, -W - 2];
-  const along = cmToM(win.position + win.width / 2);
-  const away = 4; // que tan lejos de la pared esta el "sol"
-  switch (win.wall) {
-    case "sur":
-      return [along + 1, H + 2.5, away];
-    case "norte":
-      return [along + 1, H + 2.5, -W - away];
-    case "oeste":
-      return [-away, H + 2.5, -along - 1];
-    case "este":
-      return [L + away, H + 2.5, -along - 1];
-  }
+  const f = win ? onWallFrame(room, win.wall, win.position, win.width) : null;
+  if (!f) return [L * 0.2, H + 3.5, -W - 2];
+  const away = 4; // que tan lejos de la pared esta el "sol" (afuera, del lado contrario a la normal hacia dentro)
+  const [nx, ny] = f.normal;
+  const x = cmToM(f.center[0]) - nx * away;
+  const y = cmToM(f.center[1]) - ny * away;
+  return [x + 1, H + 2.5, -y];
 }
 
 /** Lamparas del diseno: una luz calida en la parte de arriba de cada una (solo se ve, no se valida). */
@@ -149,12 +146,19 @@ function lampLights(objects: PlacedObject[], products: Map<string, Product>) {
 }
 
 /** Techo: plano que mira hacia abajo. Desde arriba (vista 3D y planta) no se dibuja; desde dentro (Foto) si. */
-function Ceiling({ L, W, H }: { L: number; W: number; H: number }) {
+function Ceiling({ room, H, kind }: { room: Room; H: number; kind?: WallFinish }) {
+  // Misma forma que el piso; UV en metros (por eso la textura se repite con w = h = 1)
+  const geometry = useMemo(() => ceilingShape(room), [room]);
   return (
-    <mesh position={[L / 2, H - 0.002, -W / 2]} rotation-x={Math.PI / 2} receiveShadow raycast={() => null}>
-      <planeGeometry args={[L, W]} />
+    <mesh geometry={geometry} position={[0, H - 0.002, 0]} rotation-x={Math.PI / 2} receiveShadow raycast={() => null}>
       {/* Casi no le pega luz directa: un poco de emision para que no salga oscuro (se veia gris/negro en la vista Foto) */}
-      <meshStandardMaterial color="#f7f5f0" emissive="#f7f5f0" emissiveIntensity={0.35} roughness={0.95} />
+      {kind ? (
+        <Suspense fallback={<meshStandardMaterial color="#b9b9b4" />}>
+          <FinishMaterial kind={kind} w={1} h={1} glow={0.3} />
+        </Suspense>
+      ) : (
+        <meshStandardMaterial color="#f7f5f0" emissive="#f7f5f0" emissiveIntensity={0.35} roughness={0.95} />
+      )}
     </mesh>
   );
 }
@@ -280,7 +284,7 @@ function CaptureBridge({ L, W, boxes, composer, onReady }: { L: number; W: numbe
   return null;
 }
 
-export function RoomScene({ state, view, floorKind, products, selectedId, conflictIds, pendingIds, onSelect, onBlocked, onDrag, onRotate, onCaptureReady }: Props) {
+export function RoomScene({ state, view, floorKind, finishes, products, selectedId, conflictIds, pendingIds, onSelect, onBlocked, onDrag, onRotate, onCaptureReady }: Props) {
   const L = cmToM(state.room.length);
   const W = cmToM(state.room.width);
   const H = cmToM(state.room.height);
@@ -340,8 +344,8 @@ export function RoomScene({ state, view, floorKind, products, selectedId, confli
         shadow-camera-far={span * 6}
       />
 
-      <RoomShell room={state.room} floorKind={floorKind} showZones={dragging || selectedId !== null} />
-      <Ceiling L={L} W={W} H={H} />
+      <RoomShell room={state.room} floorKind={floorKind} finishes={finishes} showZones={dragging || selectedId !== null} />
+      <Ceiling room={state.room} H={H} kind={finishes?.ceiling} />
       {lamps.map((l) => (
         <pointLight key={l.id} position={l.position} intensity={2.5} distance={5} decay={2} color="#ffd8a8" />
       ))}
