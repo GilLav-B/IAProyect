@@ -9,6 +9,7 @@ import type {
   HistoryEntry,
   Saving,
   DesignState,
+  QualityReport,
   RenderOptions,
   Room,
   RoomWithRequirements,
@@ -167,6 +168,8 @@ export const api = {
   aiImage: (id: string, note?: string, options?: RenderOptions) =>
     request<AiJob>(`/api/designs/${id}/ai/image`, { method: "POST", body: JSON.stringify({ note, options }) }),
   aiJobs: (id: string) => request<AiJob[]>(`/api/designs/${id}/ai/jobs`),
+  /** Calidad del diseno de 0 a 100 con cada regla explicada. */
+  quality: (id: string) => request<QualityReport>(`/api/designs/${id}/quality`),
   /** "Disenar con IA": la IA arma un diseno propio (version nueva). */
   aiDesign: (id: string, style?: string, note?: string) =>
     request<AiJob>(`/api/designs/${id}/ai/design`, { method: "POST", body: JSON.stringify({ style, note }) }),

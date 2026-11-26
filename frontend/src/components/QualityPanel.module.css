@@ -1,0 +1,281 @@
+/* Pestana Calidad: medidor, reglas y distribuciones alternativas */
+.panel {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.head {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+
+.verdict {
+  margin: 0 0 6px;
+  font-weight: 700;
+  font-size: 16px;
+  font-stretch: 112%;
+}
+
+/* ---- Medidor ---- */
+.gauge {
+  position: relative;
+  width: 120px;
+  height: 120px;
+}
+
+.gauge svg {
+  width: 100%;
+  height: 100%;
+}
+
+.track,
+.value {
+  fill: none;
+  stroke-width: 9;
+}
+
+.track {
+  stroke: var(--line);
+}
+
+.value {
+  stroke-linecap: round;
+}
+
+.toneGood {
+  stroke: var(--ok);
+}
+
+.toneOk {
+  stroke: var(--accent);
+}
+
+.toneBad {
+  stroke: var(--bad);
+}
+
+.gaugeText {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  line-height: 1;
+}
+
+.score {
+  font-size: 34px;
+  font-weight: 800;
+  font-stretch: 125%;
+}
+
+.outOf {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ---- Reglas ---- */
+.rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.rule {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--card);
+  cursor: default;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.rule:hover,
+.rule:focus-visible {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.bien .dot {
+  background: var(--ok);
+}
+
+.mejorable .dot {
+  background: var(--warn);
+}
+
+.mal .dot {
+  background: var(--bad);
+}
+
+.ruleBody {
+  display: grid;
+  gap: 3px;
+}
+
+.ruleTitle {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 650;
+  font-size: 14px;
+}
+
+.badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.bien .badge {
+  color: var(--ok);
+}
+
+.mejorable .badge {
+  color: var(--warn);
+}
+
+.mal .badge {
+  color: var(--bad);
+}
+
+.ruleDetail {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---- Distribuciones alternativas ---- */
+.alts {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.alts h4 {
+  margin: 0;
+  font-size: 16px;
+}
+
+/* Boton con efecto al presionar: se encoge y regresa con un rebote suave */
+.primary {
+  justify-self: start;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 9px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s ease;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--accent-ink);
+}
+
+.primary:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: 0.08s;
+}
+
+.primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.card {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-height: 120px;
+  padding: 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--card);
+  will-change: transform;
+}
+
+.cardTitle {
+  font-weight: 650;
+  font-size: 13px;
+}
+
+.cardScore {
+  font-size: 30px;
+  font-weight: 800;
+  font-stretch: 125%;
+  color: var(--accent-ink);
+  line-height: 1.1;
+}
+
+.open {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bad {
+  font-size: 12px;
+  color: var(--bad);
+}
+
+@media (max-width: 520px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary {
+    transition: none;
+  }
+
+  .primary:active:not(:disabled) {
+    transform: none;
+  }
+}

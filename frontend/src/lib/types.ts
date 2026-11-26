@@ -258,6 +258,21 @@ export interface AiOutcome {
   validated?: string | null;
 }
 
+/** Calidad del diseno (ayuda, no bloquea): calificacion 0-100 y cada regla con su porque. */
+export interface QualityItem {
+  id: string;
+  title: string;
+  status: "bien" | "mejorable" | "mal";
+  detail: string;
+  instanceIds: string[];
+}
+
+export interface QualityReport {
+  score: number;
+  verdict: string;
+  items: QualityItem[];
+}
+
 /** Estudio de render: opciones de las imagenes con IA (la API las valida). */
 export interface RenderOptions {
   timeOfDay?: "manana" | "mediodia" | "atardecer" | "noche" | null;

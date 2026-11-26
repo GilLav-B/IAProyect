@@ -91,6 +91,10 @@ public static class DesignEndpoints
             await svc.LoadAsync(id, ct) is { } x ? Results.Ok(ValidationReport.From(x.Engine, x.State)) : Results.NotFound())
             .WithSummary("Conflictos (bloquean) y advertencias (no bloquean) del motor");
 
+        g.MapGet("/{id}/quality", async (string id, DesignService svc, CancellationToken ct) =>
+            await svc.LoadAsync(id, ct) is { } x ? Results.Ok(new DesignQuality(x.Engine).Evaluate(x.State)) : Results.NotFound())
+            .WithSummary("Calidad del diseno de 0 a 100: circulacion, distancias, punto focal, iluminacion y balance (ayuda; no bloquea)");
+
         g.MapGet("/{id}/budget", async (string id, DesignService svc, CancellationToken ct) =>
         {
             if (await svc.LoadAsync(id, ct) is not { } x) return Results.NotFound();

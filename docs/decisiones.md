@@ -320,3 +320,19 @@ ve el avance en vivo (SSE)**. n8n no toca nada en tiempo real (mover, rotar, col
   "Revisar cambio en el diseno": va al chat del editor, el motor valida cada cambio y el usuario decide si lo aplica.
   Si el color no existe para ese producto, se propone uno similar que si venga en ese color (regla en
   `furniture-selector.md`). Prueba real: "sofa en lino gris claro" -> el motor aceptaria cambiar a Sofa Bergen.
+
+## Calidad del diseno (2026-11-26)
+
+- Decision del usuario: las reglas de calidad van **solo en el motor C#** (`DesignQuality.cs`); no estan en diseno.pl
+  porque no bloquean nada (los conflictos siguen siendo los de la especificacion). Endpoint `GET /api/designs/{id}/quality`.
+- Reglas `[SUPUESTO]` (practica comun de diseno de interiores): sofa-TV a 1.2-2.5 veces la diagonal y mirandola
+  (30 grados o menos); mesa de centro a 35-50 cm; pasos de 60 cm minimo entre muebles que no van juntos; acceso desde la
+  puerta con un paso de 60 cm (rejilla de 10 cm); asientos mirando a la TV o a la ventana; 40 cm detras de las sillas;
+  60 cm a un lado y al pie de la cama; 60 cm detras de la silla de escritorio; una lampara por cada 12 m2; muebles entre
+  20% y 45% del piso; alfombra bajo la mesa y pisada por los asientos. Calificacion = promedio (bien 1, mejorable 0.5).
+- La IA recibe las mismas reglas (`ai-rules/interior-designer.md`) y "Proponer 3 distribuciones" crea 3 versiones con
+  enfoques distintos (conversacion, entretenimiento, amplitud), cada una con su calificacion para comparar.
+- Interaccion (skill interacciones-ui, GSAP 3.13): firma = medidor que se dibuja y cuenta hasta la calificacion, y al
+  pasar el mouse o el foco por una regla sus muebles se iluminan en laton en 3D. Apoyo: reglas que entran en cascada una
+  vez, boton que se encoge al presionar y regresa con rebote, tarjetas de distribuciones con inclinacion (solo con
+  mouse). Todo respeta "reducir movimiento"; en pantallas tactiles no hay inclinacion.

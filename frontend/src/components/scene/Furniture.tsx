@@ -82,6 +82,8 @@ interface Props {
   selected: boolean;
   inConflict: boolean;
   pending: boolean;
+  /** Lo senala una regla de calidad (pestana Calidad): contorno de laton. */
+  highlighted?: boolean;
   onSelect: () => void;
   onBlocked: () => void;
   /** Avisa cuando empieza y termina un arrastre o giro (para pausar la camara). */
@@ -100,7 +102,7 @@ type Gesture =
  * Clic izquierdo + arrastrar = mover. Clic derecho + mover en circulo = girar a cualquier angulo.
  * Convencion de frente: rotacion 0 = mira al sur; 90 = este; 180 = norte; 270 = oeste (antihorario visto desde arriba).
  */
-export function Furniture({ obj, product, elevationCm, selected, inConflict, pending, onSelect, onBlocked, onDragging, onDrag, onRotate }: Props) {
+export function Furniture({ obj, product, elevationCm, selected, inConflict, pending, highlighted, onSelect, onBlocked, onDragging, onDrag, onRotate }: Props) {
   const gesture = useRef<Gesture | null>(null);
   const [hovered, setHovered] = useState(false);
   const get = useThree((s) => s.get);
@@ -180,7 +182,7 @@ export function Furniture({ obj, product, elevationCm, selected, inConflict, pen
     pauseCamera(false);
   };
 
-  const outline = inConflict ? "#e03131" : selected ? "#1c7ed6" : pending ? "#f08c00" : hovered ? "#74c0fc" : null;
+  const outline = inConflict ? "#e03131" : highlighted ? "#e2c486" : selected ? "#1c7ed6" : pending ? "#f08c00" : hovered ? "#74c0fc" : null;
   const conceptual = product.kind === "conceptual";
 
   return (
@@ -218,7 +220,7 @@ export function Furniture({ obj, product, elevationCm, selected, inConflict, pen
               opacity={inConflict ? 0.22 : conceptual ? 0.12 : 0}
               depthWrite={false}
             />
-            {outline && <Edges color={outline} lineWidth={selected || inConflict ? 2.5 : 1.5} />}
+            {outline && <Edges color={outline} lineWidth={selected || inConflict || highlighted ? 2.5 : 1.5} />}
           </mesh>
         )}
       </group>

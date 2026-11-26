@@ -20,6 +20,7 @@ import { ConfigPanel } from "./ConfigPanel";
 import { Finishes, type FinishPart, type FinishValue } from "./Finishes";
 import { floorKindOf, wallFinishOf } from "./scene/materials";
 import { RoomScene, type SceneCapture, type Shot, type ViewMode } from "./scene/RoomScene";
+import { QualityPanel } from "./QualityPanel";
 import { RealisticViews } from "./RealisticViews";
 import styles from "./Editor.module.css";
 
@@ -32,6 +33,7 @@ const CHECK_DELAY_MS = 150;
 /** Iconos de linea de las pestanas (24x24, trazo 1.6). */
 const TAB_ICONS: Record<string, string> = {
   diseno: "M4 20h16M6 20V9l6-5 6 5v11M10 20v-6h4v6",
+  calidad: "M4 16a8 8 0 1 1 16 0M12 16l4-5M8 19h8",
   ia: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z",
   presupuesto: "M4 7h16v10H4zM4 11h16M8 15h3",
   requisitos: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",
@@ -66,7 +68,11 @@ export function Editor({ designId }: { designId: string }) {
   const [message, setMessage] = useState<Message | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [view, setView] = useState<ViewMode>("3d");
-  const [sideTab, setSideTab] = useState<"diseno" | "ia" | "presupuesto" | "requisitos" | "historial" | "exportar">("diseno");
+  const [sideTab, setSideTab] = useState<"diseno" | "calidad" | "ia" | "presupuesto" | "requisitos" | "historial" | "exportar">("diseno");
+  /** Muebles que senala la regla de calidad bajo el mouse (se iluminan en 3D). */
+  const [highlight, setHighlight] = useState<Set<string>>(() => new Set());
+  const onHighlight = useCallback((ids: string[]) => setHighlight(new Set(ids)), []);
+  const onQualityError = useCallback((text: string) => setMessage({ kind: "error", text }), []);
   const [requirements, setRequirements] = useState<Requirement[]>([]);
   const [budget, setBudget] = useState<BudgetInfo | null>(null);
   /** Sube cuando cambia la habitacion (requisitos/acabados), que no cambia la revision del diseno. */
@@ -437,6 +443,7 @@ export function Editor({ designId }: { designId: string }) {
           selectedId={selectedId}
           conflictIds={conflictIds}
           pendingIds={pendingIds}
+          highlightIds={highlight}
           onSelect={(id) => {
             setSelectedId(id);
             if (id) setSideTab("diseno");
@@ -554,6 +561,7 @@ export function Editor({ designId }: { designId: string }) {
           {(
             [
               ["diseno", "Diseno"],
+              ["calidad", "Calidad"],
               ["ia", "IA"],
               ["presupuesto", "Costo"],
               ["requisitos", "Requisitos"],
@@ -586,6 +594,17 @@ export function Editor({ designId }: { designId: string }) {
             products={products}
             busy={busy}
             onSave={(next) => void saveRequirements(next)}
+          />
+        )}
+        {sideTab === "calidad" && (
+          <QualityPanel
+            key={designId}
+            designId={designId}
+            style={state.design.style}
+            revisionKey={`${state.design.revision}-${roomVersion}`}
+            busy={busy || hasDraft}
+            onHighlight={onHighlight}
+            onError={onQualityError}
           />
         )}
         {sideTab === "ia" && (

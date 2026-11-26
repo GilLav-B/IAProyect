@@ -37,3 +37,18 @@ referencia, dentro de las reglas globales.
 - Pega los muebles "contra la pared" al muro recto mas largo que tengas libre; frente a un muro curvo deja la curva libre
   o pon piezas chicas (planta, lampara, sillon). Usa `floorAreaCm2` (no largo x ancho) para calcular cuanto cabe.
 - Puertas y ventanas en planta libre usan los muros `mK`: su zona libre va perpendicular a ese muro.
+
+## Calidad del diseno (el sistema la califica de 0 a 100)
+
+Ademas de ser valido, el diseno debe sentirse bien. El sistema revisa y explica estas medidas; disena para cumplirlas:
+- **Sofa y TV:** el sofa mira a la TV (giro de 30 grados o menos) a una distancia de 1.2 a 2.5 veces la diagonal de la
+  TV (ej. TV de 65" = 165 cm de diagonal -> 2.0 a 4.1 m).
+- **Mesa de centro:** 35 a 50 cm entre el sofa (o sillon) y la mesa.
+- **Circulacion:** pasos de al menos 60 cm entre muebles que no van juntos (comodo 90 cm); desde la puerta se llega a
+  cada asiento por su frente o un lado.
+- **Punto focal:** los asientos miran a la TV o, si no hay, a la ventana.
+- **Comedor e isla:** al menos 40 cm libres detras de cada silla para levantarse.
+- **Recamara:** al menos 60 cm a un lado de la cama y al pie. **Escritorio:** 60 cm libres detras de la silla.
+- **Iluminacion:** una lampara de apoyo por cada 12 m2 de piso.
+- **Balance:** los muebles ocupan entre 20% y 45% del piso.
+- **Alfombra:** la mesa de centro completa encima y las patas delanteras de los asientos sobre ella.

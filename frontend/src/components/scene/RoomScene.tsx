@@ -104,6 +104,8 @@ interface Props {
   selectedId: string | null;
   conflictIds: Set<string>;
   pendingIds: Set<string>;
+  /** Muebles que senala la regla de calidad bajo el mouse. */
+  highlightIds?: Set<string>;
   onSelect: (instanceId: string | null) => void;
   onBlocked: (instanceId: string) => void;
   onDrag: (instanceId: string, x: number, y: number) => void;
@@ -284,7 +286,7 @@ function CaptureBridge({ L, W, boxes, composer, onReady }: { L: number; W: numbe
   return null;
 }
 
-export function RoomScene({ state, view, floorKind, finishes, products, selectedId, conflictIds, pendingIds, onSelect, onBlocked, onDrag, onRotate, onCaptureReady }: Props) {
+export function RoomScene({ state, view, floorKind, finishes, products, selectedId, conflictIds, pendingIds, highlightIds, onSelect, onBlocked, onDrag, onRotate, onCaptureReady }: Props) {
   const L = cmToM(state.room.length);
   const W = cmToM(state.room.width);
   const H = cmToM(state.room.height);
@@ -362,6 +364,7 @@ export function RoomScene({ state, view, floorKind, finishes, products, selected
             selected={selectedId === o.instanceId}
             inConflict={conflictIds.has(o.instanceId)}
             pending={pendingIds.has(o.instanceId)}
+            highlighted={highlightIds?.has(o.instanceId)}
             onSelect={() => onSelect(o.instanceId)}
             onBlocked={() => onBlocked(o.instanceId)}
             onDragging={handleDragging}
