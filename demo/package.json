@@ -1,0 +1,16 @@
+{
+  "name": "atmos-demo",
+  "private": true,
+  "description": "Video demo de Atmos grabado con Playwright (no forma parte de la app)",
+  "type": "module",
+  "scripts": {
+    "grabar": "node grabar.mjs"
+  },
+  "devDependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "playwright": "^1.56.1"
+  },
+  "allowScripts": {
+    "ffmpeg-static@5.2.0": true
+  }
+}

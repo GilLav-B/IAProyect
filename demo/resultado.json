@@ -1,0 +1,67 @@
+{
+  "video": "C:\\Users\\gilbe\\ProyectoIA\\IAProyect\\demo\\demo.mp4",
+  "duracion": "00:02:39.84",
+  "mb": 5.2,
+  "escenas": [
+    {
+      "escena": 1,
+      "titulo": "Inicio",
+      "ok": true,
+      "segundos": 10
+    },
+    {
+      "escena": 2,
+      "titulo": "Menu lateral y Proyectos",
+      "ok": true,
+      "segundos": 12
+    },
+    {
+      "escena": 3,
+      "titulo": "Nuevo proyecto",
+      "ok": true,
+      "segundos": 22
+    },
+    {
+      "escena": 4,
+      "titulo": "Editor 3D del loft",
+      "ok": true,
+      "segundos": 19
+    },
+    {
+      "escena": 5,
+      "titulo": "Mover un mueble con validacion",
+      "ok": true,
+      "segundos": 22
+    },
+    {
+      "escena": 6,
+      "titulo": "Vistas Foto y Planta",
+      "ok": true,
+      "segundos": 18
+    },
+    {
+      "escena": 7,
+      "titulo": "Presupuesto",
+      "ok": true,
+      "segundos": 8
+    },
+    {
+      "escena": 8,
+      "titulo": "IA",
+      "ok": true,
+      "segundos": 12
+    },
+    {
+      "escena": 9,
+      "titulo": "Sala con muro curvo",
+      "ok": true,
+      "segundos": 15
+    },
+    {
+      "escena": 10,
+      "titulo": "Exportar",
+      "ok": true,
+      "segundos": 8
+    }
+  ]
+}
