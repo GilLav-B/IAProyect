@@ -25,6 +25,7 @@ const context = await browser.newContext({
   recordVideo: { dir: RAW, size: { width: 1280, height: 720 } },
 });
 const page = await context.newPage();
+const videoStart = Date.now(); // el video empieza al abrir la pagina: aqui se miden los subtitulos
 const results = [];
 
 /** Subtitulo abajo de la pantalla (se vuelve a poner despues de cada navegacion). */
@@ -57,12 +58,14 @@ async function go(path) {
 
 async function scene(n, title, text, run) {
   const t0 = Date.now();
+  let subMs = null;
   try {
     await run(async () => {
       await sub(text, n);
+      subMs = Date.now() - videoStart; // momento del video en que aparece el subtitulo (para la voz)
       await wait(READ_MS);
     });
-    results.push({ escena: n, titulo: title, ok: true, segundos: Math.round((Date.now() - t0) / 1000) });
+    results.push({ escena: n, titulo: title, ok: true, segundos: Math.round((Date.now() - t0) / 1000), texto: text, subtituloMs: subMs });
     console.log(`ok   ${n}. ${title}`);
   } catch (e) {
     results.push({ escena: n, titulo: title, ok: false, error: String(e.message ?? e).split("\n")[0] });
@@ -70,13 +73,13 @@ async function scene(n, title, text, run) {
   }
 }
 
-await scene(1, "Inicio", "Atmos: disena tu espacio sobre las medidas reales de tu cuarto.", async (say) => {
+await scene(1, "Inicio", "Atmos: diseña tu espacio sobre las medidas reales de tu cuarto.", async (say) => {
   await go("/");
   await say();
   await wait(1500);
 });
 
-await scene(2, "Menu lateral y Proyectos", "Tus proyectos con su render o su plano; busca y filtra por estilo.", async (say) => {
+await scene(2, "Menu lateral y Proyectos", "Tus proyectos, con su render o su plano. Búscalos y fíltralos por estilo.", async (say) => {
   await page.getByRole("button", { name: "Abrir menu" }).click();
   await wait(1200);
   await page.getByRole("navigation", { name: "Menu principal" }).getByRole("link", { name: "Proyectos" }).click();
@@ -102,7 +105,7 @@ await scene(3, "Nuevo proyecto", "Crea el cuarto con su forma real: rectangular,
   await wait(3500);
 });
 
-await scene(4, "Editor 3D del loft", "El editor 3D muestra el cuarto con escalera, muro de ladrillo y techo de concreto.", async (say) => {
+await scene(4, "Editor 3D del loft", "El editor 3D muestra el cuarto con su escalera, el muro de ladrillo y el techo de concreto.", async (say) => {
   await go("/designs/d_loft");
   await wait(2000);
   await say();
@@ -124,10 +127,10 @@ await scene(5, "Mover un mueble con validacion", "Al mover un mueble, el motor r
   await page.mouse.move(350, 385, { steps: 20 });
   await wait(1200);
   await page.mouse.up();
-  await wait(3500);
+  await wait(6500);
 });
 
-await scene(6, "Vistas Foto y Planta", "Mira el diseno como foto a la altura de los ojos o como plano.", async (say) => {
+await scene(6, "Vistas Foto y Planta", "Mira el diseño como una foto a la altura de los ojos, o como plano.", async (say) => {
   await go("/designs/d_loft");
   await say();
   await page.getByRole("button", { name: "Foto", exact: true }).click();
@@ -145,7 +148,7 @@ await scene(7, "Presupuesto", "El presupuesto se actualiza con cada cambio, por 
   await wait(1000);
 });
 
-await scene(8, "IA", "La IA propone disenos, lee la forma de un plano y genera renders; tu decides que se aplica.", async (say) => {
+await scene(8, "IA", "La IA propone diseños, lee la forma de un plano y genera renders. Tú decides qué se aplica.", async (say) => {
   await page.getByRole("tab", { name: "IA", exact: true }).click();
   await wait(1500);
   await say();
@@ -155,7 +158,7 @@ await scene(8, "IA", "La IA propone disenos, lee la forma de un plano y genera r
   await wait(2000);
 });
 
-await scene(9, "Sala con muro curvo", "Tambien funciona con cuartos de planta libre y muros curvos.", async (say) => {
+await scene(9, "Sala con muro curvo", "También funciona con cuartos de planta libre y muros curvos.", async (say) => {
   await go("/designs/d_curvo");
   await say();
   await page.getByRole("button", { name: "Planta", exact: true }).click();
@@ -164,7 +167,7 @@ await scene(9, "Sala con muro curvo", "Tambien funciona con cuartos de planta li
   await wait(1500);
 });
 
-await scene(10, "Exportar", "Exporta lista de compras, materiales, PDF, Excel, plano 2D y modelo 3D.", async (say) => {
+await scene(10, "Exportar", "Exporta la lista de compras, los materiales, PDF, Excel, el plano 2D y el modelo 3D.", async (say) => {
   await page.getByRole("tab", { name: "Exportar" }).click();
   await wait(1500);
   await say();
@@ -189,4 +192,7 @@ const probe = (() => {
 const duration = probe.match(/Duration: (\d+:\d+:\d+\.\d+)/)?.[1] ?? "desconocida";
 writeFileSync(join(HERE, "resultado.json"), JSON.stringify({ video: OUT, duracion: duration, mb: +(statSync(OUT).size / 1e6).toFixed(1), escenas: results }, null, 2));
 for (const f of readdirSync(RAW)) rmSync(join(RAW, f));
-console.log(`Video: ${OUT} (${duration})`);
+console.log(`Video sin voz: ${OUT} (${duration})`);
+
+// Narracion con la voz de OpenAI (se puede saltar con ATMOS_SIN_VOZ=1)
+if (process.env.ATMOS_SIN_VOZ !== "1") execFileSync(process.execPath, [join(HERE, "narrar.mjs")], { stdio: "inherit" });

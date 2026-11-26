@@ -1,3 +1,5 @@
 node_modules/
 capturas/
 video-crudo/
+voz/
+*.tmp.mp4

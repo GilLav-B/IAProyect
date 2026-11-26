@@ -1,67 +1,164 @@
 {
   "video": "C:\\Users\\gilbe\\ProyectoIA\\IAProyect\\demo\\demo.mp4",
-  "duracion": "00:02:39.84",
-  "mb": 5.2,
+  "duracion": "00:02:47.60",
+  "mb": 5.5,
   "escenas": [
     {
       "escena": 1,
       "titulo": "Inicio",
       "ok": true,
-      "segundos": 10
+      "segundos": 10,
+      "texto": "Atmos: diseña tu espacio sobre las medidas reales de tu cuarto.",
+      "subtituloMs": 4592,
+      "audio": "C:\\Users\\gilbe\\ProyectoIA\\IAProyect\\demo\\voz\\escena_01_01de869df2.mp3",
+      "vozSeg": 6.8
     },
     {
       "escena": 2,
       "titulo": "Menu lateral y Proyectos",
       "ok": true,
-      "segundos": 12
+      "segundos": 12,
+      "texto": "Tus proyectos, con su render o su plano. Búscalos y fíltralos por estilo.",
+      "subtituloMs": 14978,
+      "audio": "C:\\Users\\gilbe\\ProyectoIA\\IAProyect\\demo\\voz\\escena_02_32bb5d841a.mp3",
+      "vozSeg": 7.2
     },
     {
       "escena": 3,
       "titulo": "Nuevo proyecto",
       "ok": true,
-      "segundos": 22
+      "segundos": 22,
+      "texto": "Crea el cuarto con su forma real: rectangular, en L, en U o con muros curvos.",
+      "subtituloMs": 27098,
+      "audio": "C:\\Users\\gilbe\\ProyectoIA\\IAProyect\\demo\\voz\\escena_03_f5df20a24e.mp3",
+      "vozSeg": 7.8
     },
     {
       "escena": 4,
       "titulo": "Editor 3D del loft",
       "ok": true,
-      "segundos": 19
+      "segundos": 19,
+      "texto": "El editor 3D muestra el cuarto con su escalera, el muro de ladrillo y el techo de concreto.",
+      "subtituloMs": 53159,
+      "audio": "C:\\Users\\gilbe\\ProyectoIA\\IAProyect\\demo\\voz\\escena_04_aeebdb6fc4.mp3",
+      "vozSeg": 7.9
     },
     {
       "escena": 5,
       "titulo": "Mover un mueble con validacion",
       "ok": true,
-      "segundos": 22
+      "segundos": 25,
+      "texto": "Al mover un mueble, el motor revisa choques, puertas, ventanas y escaleras.",
+      "subtituloMs": 69076,
+      "audio": "C:\\Users\\gilbe\\ProyectoIA\\IAProyect\\demo\\voz\\escena_05_dcb54d2820.mp3",
+      "vozSeg": 6.1
     },
     {
       "escena": 6,
       "titulo": "Vistas Foto y Planta",
       "ok": true,
-      "segundos": 18
+      "segundos": 19,
+      "texto": "Mira el diseño como una foto a la altura de los ojos, o como plano.",
+      "subtituloMs": 93494,
+      "audio": "C:\\Users\\gilbe\\ProyectoIA\\IAProyect\\demo\\voz\\escena_06_6b105a49d7.mp3",
+      "vozSeg": 5.9
     },
     {
       "escena": 7,
       "titulo": "Presupuesto",
       "ok": true,
-      "segundos": 8
+      "segundos": 8,
+      "texto": "El presupuesto se actualiza con cada cambio, por rubro y con rangos en pesos.",
+      "subtituloMs": 109554,
+      "audio": "C:\\Users\\gilbe\\ProyectoIA\\IAProyect\\demo\\voz\\escena_07_d100ef2d3d.mp3",
+      "vozSeg": 6.8
     },
     {
       "escena": 8,
       "titulo": "IA",
       "ok": true,
-      "segundos": 12
+      "segundos": 13,
+      "texto": "La IA propone diseños, lee la forma de un plano y genera renders. Tú decides qué se aplica.",
+      "subtituloMs": 117301,
+      "audio": "C:\\Users\\gilbe\\ProyectoIA\\IAProyect\\demo\\voz\\escena_08_63d4ea218d.mp3",
+      "vozSeg": 7.8
     },
     {
       "escena": 9,
       "titulo": "Sala con muro curvo",
       "ok": true,
-      "segundos": 15
+      "segundos": 15,
+      "texto": "También funciona con cuartos de planta libre y muros curvos.",
+      "subtituloMs": 132774,
+      "audio": "C:\\Users\\gilbe\\ProyectoIA\\IAProyect\\demo\\voz\\escena_09_b221adabe2.mp3",
+      "vozSeg": 5
     },
     {
       "escena": 10,
       "titulo": "Exportar",
       "ok": true,
-      "segundos": 8
+      "segundos": 8,
+      "texto": "Exporta la lista de compras, los materiales, PDF, Excel, el plano 2D y el modelo 3D.",
+      "subtituloMs": 145087,
+      "audio": "C:\\Users\\gilbe\\ProyectoIA\\IAProyect\\demo\\voz\\escena_10_877933c01d.mp3",
+      "vozSeg": 8
     }
-  ]
+  ],
+  "narracion": {
+    "modelo": "gpt-4o-mini-tts",
+    "voz": "coral",
+    "avisos": [],
+    "escenas": [
+      {
+        "escena": 1,
+        "empiezaSeg": 4.6,
+        "vozSeg": 6.8
+      },
+      {
+        "escena": 2,
+        "empiezaSeg": 15,
+        "vozSeg": 7.2
+      },
+      {
+        "escena": 3,
+        "empiezaSeg": 27.1,
+        "vozSeg": 7.8
+      },
+      {
+        "escena": 4,
+        "empiezaSeg": 53.2,
+        "vozSeg": 7.9
+      },
+      {
+        "escena": 5,
+        "empiezaSeg": 69.1,
+        "vozSeg": 6.1
+      },
+      {
+        "escena": 6,
+        "empiezaSeg": 93.5,
+        "vozSeg": 5.9
+      },
+      {
+        "escena": 7,
+        "empiezaSeg": 109.6,
+        "vozSeg": 6.8
+      },
+      {
+        "escena": 8,
+        "empiezaSeg": 117.3,
+        "vozSeg": 7.8
+      },
+      {
+        "escena": 9,
+        "empiezaSeg": 132.8,
+        "vozSeg": 5
+      },
+      {
+        "escena": 10,
+        "empiezaSeg": 145.1,
+        "vozSeg": 8
+      }
+    ]
+  }
 }

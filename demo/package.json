@@ -4,7 +4,8 @@
   "description": "Video demo de Atmos grabado con Playwright (no forma parte de la app)",
   "type": "module",
   "scripts": {
-    "grabar": "node grabar.mjs"
+    "grabar": "node grabar.mjs",
+    "narrar": "node narrar.mjs"
   },
   "devDependencies": {
     "ffmpeg-static": "^5.2.0",
