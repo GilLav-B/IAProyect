@@ -11,6 +11,9 @@ public record ChatRequest(string Message);
 
 public record ImageRequest(string? Note = null, RenderOptions? Options = null);
 
+/// <summary>Editar una zona de una imagen generada: de que imagen (trabajo y variante), mascara PNG e instruccion.</summary>
+public record EditImageRequest(string SourceJobId, int Index, string Mask, string? Instruction = null, string? MaterialId = null);
+
 /// <summary>"Disenar con IA": estilo destino (opcional) y nota.</summary>
 public record DesignRequest(string? Style = null, string? Note = null);
 
@@ -105,6 +108,24 @@ public static class AiEndpoints
             var job = await jobs.StartImageAsync(x.State, x.Engine, req.Note, req.Options, ct);
             return Results.Accepted($"/api/ai/jobs/{job.Id}", JobDto.From(job));
         }).WithSummary("Imagen referencial de como quedaria la habitacion (ayuda visual, no exacta).");
+
+        designs.MapPost("/edit-image", async (string id, EditImageRequest req, DesignService svc, AiJobService jobs, CancellationToken ct) =>
+        {
+            if (await svc.LoadAsync(id, ct) is not { } x) return Results.NotFound();
+            const string pngPrefix = "data:image/png;base64,";
+            if (!req.Mask.StartsWith(pngPrefix) || req.Mask.Length - pngPrefix.Length > MaxImageBytes * 4 / 3)
+                return Results.BadRequest("La zona a editar debe ser un PNG (data URL) de maximo 8 MB.");
+            var instruction = req.Instruction?.Trim() ?? "";
+            if (instruction.Length > 300) return Results.BadRequest("La instruccion debe tener maximo 300 caracteres.");
+            if (instruction.Length < 3 && req.MaterialId is null) return Results.BadRequest("Escribe que quieres cambiar o elige un material.");
+            var material = req.MaterialId is null ? null : x.Engine.Catalog.Materials.FirstOrDefault(m => m.Id == req.MaterialId);
+            if (req.MaterialId is not null && material is null) return Results.BadRequest("Ese material no esta en el catalogo.");
+            var source = await jobs.GetAsync(req.SourceJobId, ct);
+            if (source is not { Type: "imagen", Status: "completado" } || source.DesignId != id)
+                return Results.BadRequest("La imagen a editar no existe en este diseno.");
+            var job = await jobs.StartEditImageAsync(x.State, x.Engine, source, req.Index, req.Mask, instruction, material, ct);
+            return job is null ? Results.BadRequest("No existe esa variante.") : Results.Accepted($"/api/ai/jobs/{job.Id}", JobDto.From(job));
+        }).WithSummary("Editar solo una zona de una imagen generada (pincel + instruccion o material). Crea una imagen nueva; la anterior no se toca.");
 
         designs.MapPost("/render", async (string id, HttpRequest request, DesignService svc, AiJobService jobs, CancellationToken ct) =>
         {

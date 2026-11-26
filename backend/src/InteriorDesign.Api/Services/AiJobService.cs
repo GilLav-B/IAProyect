@@ -383,17 +383,28 @@ public class AiJobService(
                     var input = JsonSerializer.Deserialize<JsonElement>(job.InputJson ?? "{}");
                     var renderOptions = input.TryGetProperty("options", out var o) && o.ValueKind == JsonValueKind.Object
                         ? o.Deserialize<RenderOptions>(Json) : null;
-                    // Captura del visor (para comparar antes / despues)
+                    // Antes / despues: la captura del visor, o en una edicion la imagen que se edito
                     var uploads = Path.Combine(options.StorageDir, "uploads");
                     var capture = Directory.Exists(uploads) ? Directory.GetFiles(uploads, $"{id}.*").FirstOrDefault() : null;
+                    var edited = input.TryGetProperty("mode", out var md) && md.GetString() == "editar";
+                    var before = edited && input.TryGetProperty("sourceUrl", out var su) ? su.GetString()
+                        : capture is null ? null : $"/files/uploads/{Path.GetFileName(capture)}";
+                    JsonElement? hint = data.Value.TryGetProperty("designHint", out var h) && h.ValueKind == JsonValueKind.Object ? h : null;
                     await CompleteAsync(id, new
                     {
                         imageUrl = urls[0],
                         variants = urls,
-                        captureUrl = capture is null ? null : $"/files/uploads/{Path.GetFileName(capture)}",
+                        captureUrl = before,
                         options = renderOptions,
+                        edit = edited ? new
+                        {
+                            instruction = input.TryGetProperty("note", out var nt) ? nt.GetString() : null,
+                            sourceJobId = input.GetProperty("sourceJobId").GetString(),
+                            materialId = input.TryGetProperty("materialId", out var mi) && mi.ValueKind == JsonValueKind.String ? mi.GetString() : null,
+                        } : null,
+                        designHint = hint,
                         caption = renderOptions?.Caption(AiCaption) ?? AiCaption,
-                    }, urls.Count > 1 ? $"{urls.Count} imagenes listas" : "Imagen lista", null, ct);
+                    }, edited ? "Edicion lista" : urls.Count > 1 ? $"{urls.Count} imagenes listas" : "Imagen lista", null, ct);
                     break;
                 }
                 case "blender":
@@ -488,6 +499,38 @@ public class AiJobService(
             RemoveProposal q => q.InstanceId,
             _ => ""
         }).Where(s => s.Length > 0);
+
+    /// <summary>
+    /// Editar una zona de una imagen generada: la IA cambia solo lo pintado (mascara). Tambien revisa si la instruccion es
+    /// un cambio del diseno real; esa sugerencia la decide el usuario y pasa por el chat (el motor la valida).
+    /// </summary>
+    public async Task<AiJob?> StartEditImageAsync(DesignState s, DesignEngine engine, AiJob source, int index, string maskDataUrl,
+        string instruction, MaterialState? material, CancellationToken ct)
+    {
+        var name = index == 0 ? $"{source.Id}.png" : $"{source.Id}_{index}.png";
+        var path = Path.Combine(options.StorageDir, "renders", name);
+        if (index < 0 || !File.Exists(path)) return null;
+        var job = await NewJobAsync("imagen", s.Design.Id, new
+        {
+            mode = "editar", note = instruction, sourceJobId = source.Id, sourceIndex = index, sourceUrl = $"/files/renders/{name}",
+            materialId = material?.Id,
+        }, ct);
+        var mask = Convert.FromBase64String(maskDataUrl["data:image/png;base64,".Length..]);
+        await SaveUploadAsync($"{job.Id}_mascara", mask, "image/png", ct);
+        await DispatchAsync(job, AiOptions.ImageWebhook, new
+        {
+            jobId = job.Id,
+            callbackUrl = CallbackUrl(job.Id),
+            mode = "editar",
+            state = s,
+            products = AiContext.UsedProducts(s, engine),
+            note = instruction,
+            material = material is null ? null : new { material.Id, material.Name, material.Type },
+            imageDataUrl = $"data:image/png;base64,{Convert.ToBase64String(await File.ReadAllBytesAsync(path, ct))}",
+            maskDataUrl,
+        }, ct);
+        return (await GetAsync(job.Id, ct))!;
+    }
 
     /// <summary>Amplia 2x una variante de una imagen generada (lo hace ai-service). Regresa la URL de la ampliada.</summary>
     public async Task<string?> UpscaleAsync(AiJob job, int index, CancellationToken ct)

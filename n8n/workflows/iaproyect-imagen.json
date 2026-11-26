@@ -72,7 +72,7 @@
         "url": "={{ ($env.AI_SERVICE_URL || 'http://127.0.0.1:8100') + '/ai/image' }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ (() => { const b = $('Recibir trabajo').item.json.body; return JSON.stringify({ mode: b.mode, state: b.state, products: b.products, visible: b.visible, note: b.note, imageDataUrl: b.imageDataUrl, options: b.options }); })() }}",
+        "jsonBody": "={{ (() => { const b = $('Recibir trabajo').item.json.body; return JSON.stringify({ mode: b.mode, state: b.state, products: b.products, visible: b.visible, note: b.note, imageDataUrl: b.imageDataUrl, options: b.options, maskDataUrl: b.maskDataUrl, material: b.material }); })() }}",
         "options": {
           "timeout": 900000
         }

@@ -157,6 +157,9 @@ export const api = {
       ...(batch && { batch: batch.id, view: String(batch.view) }),
       ...(options && { options: JSON.stringify(options) }),
     }),
+  /** Editar solo una zona de una imagen generada (mascara PNG: transparente = zona a cambiar). */
+  aiEditImage: (id: string, body: { sourceJobId: string; index: number; mask: string; instruction?: string; materialId?: string }) =>
+    request<AiJob>(`/api/designs/${id}/ai/edit-image`, { method: "POST", body: JSON.stringify(body) }),
   /** Ampliar 2x una imagen generada (variante index). */
   aiUpscale: (jobId: string, index: number) => request<{ url: string }>(`/api/ai/jobs/${jobId}/upscale?index=${index}`, { method: "POST" }),
   aiChat: (id: string, message: string) =>

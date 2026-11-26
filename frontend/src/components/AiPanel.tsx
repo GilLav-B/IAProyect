@@ -614,6 +614,7 @@ export function AiPanel(props: Props) {
         view={props.view}
         onView={props.onView}
         capture={props.capture}
+        onApplied={props.onApplied}
         onError={props.onError}
       />
       <BlenderSection designId={props.designId} objectCount={props.objectCount} busy={props.busy} onError={props.onError} />

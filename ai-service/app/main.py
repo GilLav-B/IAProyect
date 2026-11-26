@@ -16,6 +16,9 @@ from pydantic import BaseModel
 
 from pathlib import Path
 
+import base64
+import io
+
 from PIL import Image, ImageFilter
 
 from . import blender, exports, prompts
@@ -49,7 +52,7 @@ class VisibleItem(BaseModel):
 
 
 class ImageRequest(BaseModel):
-    mode: Literal["render", "libre"]
+    mode: Literal["render", "libre", "editar"]
     state: dict
     products: list[dict]
     visible: list[VisibleItem] | None = None
@@ -57,6 +60,9 @@ class ImageRequest(BaseModel):
     imageDataUrl: str | None = None
     # Estudio de render: timeOfDay, mood, fidelity, format, variants (ver render_options.py)
     options: dict | None = None
+    # Editar sobre la imagen: mascara (PNG, transparente = zona a cambiar) y material del catalogo (opcional)
+    maskDataUrl: str | None = None
+    material: dict | None = None
 
 
 class UpscaleRequest(BaseModel):
@@ -114,6 +120,8 @@ def ai_image(req: ImageRequest) -> Result:
     """Render realista desde la captura del visor (mode=render) o imagen libre del diseno (mode=libre)."""
     products = {p["id"]: p for p in req.products}
     opts = RenderOptions.parse(req.options)
+    if req.mode == "editar":
+        return edit_image(req, products)
     if req.mode == "render":
         if not req.imageDataUrl:
             return Result(ok=False, error="Falta la captura del visor 3D.")
@@ -126,6 +134,49 @@ def ai_image(req: ImageRequest) -> Result:
         return Result(ok=True, data={"b64": out[0], "images": out})
     except AiError as exc:
         return Result(ok=False, error=str(exc))
+
+
+def _decode(data_url_or_b64: str) -> Image.Image:
+    raw = data_url_or_b64.split(",", 1)[1] if data_url_or_b64.startswith("data:") else data_url_or_b64
+    return Image.open(io.BytesIO(base64.b64decode(raw)))
+
+
+def composite(original: str, edited_b64: str, mask: str, feather: int = 10) -> str:
+    """Garantiza que la edicion sea local: fuera de la zona pintada se regresan los pixeles originales exactos y
+    dentro se usa lo que hizo la IA, con un borde suave para que no se note la union."""
+    with _decode(original) as o, _decode(edited_b64) as e, _decode(mask) as m:
+        base = o.convert("RGB")
+        new = e.convert("RGB").resize(base.size, Image.Resampling.LANCZOS)
+        # mascara: transparente = zona a cambiar -> blanco donde se usa lo nuevo
+        alpha = m.convert("RGBA").getchannel("A").resize(base.size)
+        zone = alpha.point(lambda a: 255 - a).filter(ImageFilter.GaussianBlur(feather))
+        out = Image.composite(new, base, zone)
+        buf = io.BytesIO()
+        out.save(buf, format="PNG")
+        return base64.b64encode(buf.getvalue()).decode()
+
+
+def edit_image(req: ImageRequest, products: dict[str, dict]) -> Result:
+    """Editar solo la zona pintada de una imagen generada. Ademas revisa si la instruccion es un cambio del DISENO
+    (mueble, color, material de un acabado): en ese caso propone el mensaje para el chat del editor, que el motor valida."""
+    instruction = (req.note or "").strip()
+    if not req.imageDataUrl or not req.maskDataUrl:
+        return Result(ok=False, error="Falta la imagen o la zona a editar.")
+    if len(instruction) < 3 and not req.material:
+        return Result(ok=False, error="Escribe que quieres cambiar en la zona marcada.")
+    try:
+        out = images(settings, prompts.edit_prompt(settings.rules_dir, req.state, products, instruction, req.material),
+                     req.imageDataUrl, size="auto", n=1, mask_data_url=req.maskDataUrl, high_fidelity=True)
+        out = [composite(req.imageDataUrl, b64, req.maskDataUrl) for b64 in out]
+    except AiError as exc:
+        return Result(ok=False, error=str(exc))
+    hint = None
+    try:
+        hint = chat_json(settings, prompts.edit_hint_system(), prompts.edit_hint_user(req.state, products, instruction, req.material),
+                         prompts.edit_hint_schema())
+    except AiError:
+        hint = None  # la edicion de la imagen ya salio; la sugerencia es un extra
+    return Result(ok=True, data={"b64": out[0], "images": out, "designHint": hint})
 
 
 @app.post("/image/upscale")

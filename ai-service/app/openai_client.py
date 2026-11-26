@@ -58,8 +58,9 @@ def image(settings: Settings, prompt: str, image_data_url: str | None = None, ti
 
 
 def images(settings: Settings, prompt: str, image_data_url: str | None = None, size: str = "1536x1024", n: int = 1,
-           timeout: float | None = None) -> list[str]:
-    """Genera (o edita, si hay captura) n variantes de una imagen; regresa los PNG en base64."""
+           timeout: float | None = None, mask_data_url: str | None = None, high_fidelity: bool = False) -> list[str]:
+    """Genera (o edita, si hay captura) n variantes de una imagen; regresa los PNG en base64.
+    mask_data_url: PNG del mismo tamano; las zonas TRANSPARENTES son las que la IA puede cambiar."""
     timeout = timeout or (300 + 120 * (n - 1))
     body = {"model": settings.openai_image_model, "prompt": prompt, "size": size, "n": n,
             "quality": settings.openai_image_quality}
@@ -67,8 +68,15 @@ def images(settings: Settings, prompt: str, image_data_url: str | None = None, s
     if image_data_url:
         body["images"] = [{"image_url": image_data_url}]
         url = f"{API}/images/edits"
+        if mask_data_url:
+            body["mask"] = {"image_url": mask_data_url}
+        if high_fidelity:
+            body["input_fidelity"] = "high"  # conserva mas la imagen original (si el modelo lo soporta)
     with httpx.Client(timeout=timeout) as client:
         res = client.post(url, headers=_headers(settings), json=body)
+        if res.status_code == 400 and high_fidelity and "input_fidelity" in res.text:
+            body.pop("input_fidelity")  # el modelo no lo soporta: se repite sin el
+            res = client.post(url, headers=_headers(settings), json=body)
     if res.status_code >= 400:
         raise AiError(_error_text(res))
     out = [d.get("b64_json") for d in (res.json().get("data") or []) if d.get("b64_json")]

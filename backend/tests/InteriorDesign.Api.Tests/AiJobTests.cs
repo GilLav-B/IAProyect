@@ -261,6 +261,47 @@ public class AiJobTests(ApiFixture fx)
     }
 
     [PostgresFact]
+    public async Task Editar_zona_de_una_imagen_crea_otra_y_sugiere_el_cambio_de_diseno()
+    {
+        var id = await Duplicate("d1");
+        var png = Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        // Primero una imagen generada (fuente)
+        using var form = new MultipartFormDataContent();
+        var capture = new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        capture.Headers.ContentType = new("image/png");
+        form.Add(capture, "image", "vista.png");
+        var sourceId = (await Json(await Http.PostAsync($"/api/designs/{id}/ai/render", form)))["id"]!.GetValue<string>();
+        await Callback($"/api/ai/jobs/{sourceId}/result", new { ok = true, data = new { b64 = png, images = new[] { png, png } } });
+
+        var mask = $"data:image/png;base64,{png}";
+        // Validaciones: sin instruccion ni material, mascara que no es PNG, variante o material inexistentes
+        Assert.Equal(HttpStatusCode.BadRequest, (await Http.PostAsJsonAsync($"/api/designs/{id}/ai/edit-image", new { sourceJobId = sourceId, index = 0, mask, instruction = "" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Http.PostAsJsonAsync($"/api/designs/{id}/ai/edit-image", new { sourceJobId = sourceId, index = 0, mask = "data:image/jpeg;base64,AA", instruction = "gris" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Http.PostAsJsonAsync($"/api/designs/{id}/ai/edit-image", new { sourceJobId = sourceId, index = 5, mask, instruction = "gris" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Http.PostAsJsonAsync($"/api/designs/{id}/ai/edit-image", new { sourceJobId = sourceId, index = 0, mask, materialId = "no_existe" })).StatusCode);
+
+        var start = await Http.PostAsJsonAsync($"/api/designs/{id}/ai/edit-image",
+            new { sourceJobId = sourceId, index = 1, mask, instruction = "el sofa en gris", materialId = "ladrillo_001" });
+        Assert.Equal(HttpStatusCode.Accepted, start.StatusCode);
+        var jobId = (await Json(start))["id"]!.GetValue<string>();
+        await Callback($"/api/ai/jobs/{jobId}/result", new
+        {
+            ok = true,
+            data = new
+            {
+                b64 = png, images = new[] { png },
+                designHint = new { affectsDesign = true, chatMessage = "Cambia el sofa sofa_d1 a gris", reason = "es un mueble" },
+            },
+        });
+        var result = (await Json(await Http.GetAsync($"/api/ai/jobs/{jobId}")))["result"]!;
+        Assert.EndsWith($"{sourceId}_1.png", result["captureUrl"]!.GetValue<string>()); // antes = la variante editada
+        Assert.Equal("el sofa en gris", result["edit"]!["instruction"]!.GetValue<string>());
+        Assert.Equal("ladrillo_001", result["edit"]!["materialId"]!.GetValue<string>());
+        Assert.True(result["designHint"]!["affectsDesign"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.OK, (await Http.GetAsync(result["imageUrl"]!.GetValue<string>())).StatusCode);
+    }
+
+    [PostgresFact]
     public async Task Render_desde_captura_guarda_la_imagen_con_su_leyenda()
     {
         var id = await Duplicate("d1");

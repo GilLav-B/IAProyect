@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { api, ApiError, API_URL } from "@/lib/api";
-import type { AiJob, RenderOptions } from "@/lib/types";
+import type { AiJob, CatalogMaterial, RenderOptions } from "@/lib/types";
+import { ImageEditor } from "./ImageEditor";
 import type { Shot, ViewMode } from "./scene/RoomScene";
 import styles from "./RenderStudio.module.css";
 
@@ -116,14 +117,67 @@ interface Props {
   view: ViewMode;
   onView: (view: ViewMode) => void;
   capture: () => Promise<Shot | null>;
+  /** Se aplicaron cambios al diseno (desde una edicion): recargar. */
+  onApplied: (applied: number) => void;
   onError: (text: string) => void;
+}
+
+/**
+ * La edicion pedida tambien es un cambio del diseno real: se manda al chat del editor (la IA propone y el motor valida
+ * cada cambio) y el usuario decide si lo aplica. Asi la imagen y el diseno no se separan.
+ */
+function DesignHint({ designId, message, reason, onApplied, onError }: { designId: string; message: string; reason: string; onApplied: (n: number) => void; onError: (t: string) => void }) {
+  const [chat, setChat] = useJob();
+  const [applied, setApplied] = useState<number | null>(null);
+  const running = !!chat && !isDone(chat);
+  const result = chat?.status === "completado" ? chat.result : null;
+  const apply = async () => {
+    if (!chat) return;
+    try {
+      const r = await api.aiApply(chat.id);
+      setApplied(r.applied);
+      onApplied(r.applied);
+    } catch (e) {
+      onError(errorText(e));
+    }
+  };
+  return (
+    <div className={styles.hintBox}>
+      <strong>Esto también es un cambio del diseño</strong>
+      <span className={styles.hint}>
+        {reason} Si lo aplicas al diseño, el motor lo valida (que quepa, que no tape puertas) y el presupuesto se actualiza: &ldquo;{message}&rdquo;
+      </span>
+      {applied !== null ? (
+        <span className={styles.cost}>{applied > 0 ? `${applied} cambio(s) aplicado(s). Vuelve a generar el render para verlo.` : "El motor no aceptó ningún cambio."}</span>
+      ) : result ? (
+        <div className={styles.actions}>
+          <span className={styles.hint}>
+            {result.summary} El motor aceptaría {result.applicable ?? 0} de {result.outcomes?.length ?? 0} cambios.
+          </span>
+          <button type="button" className={styles.primary} disabled={!result.applicable} onClick={() => void apply()}>
+            Aplicar al diseño
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className={styles.secondary}
+          disabled={running}
+          onClick={() => api.aiChat(designId, message).then(setChat).catch((e) => onError(errorText(e)))}
+        >
+          {running ? "Revisando con el motor…" : "Revisar cambio en el diseño"}
+        </button>
+      )}
+      {chat?.status === "fallido" && <span className={styles.error}>{chat.error}</span>}
+    </div>
+  );
 }
 
 /**
  * Estudio de render: convierte la vista 3D en fotos realistas con la hora, el ambiente, la fidelidad, el formato y el
  * numero de variantes que elijas. Muestra antes / despues y permite ampliar 2x. Cada variante es una imagen que cuesta.
  */
-export function RenderStudio({ designId, objectCount, busy, view, onView, capture, onError }: Props) {
+export function RenderStudio({ designId, objectCount, busy, view, onView, capture, onApplied, onError }: Props) {
   const [opts, setOpts] = useState<RenderOptions>({ mood: "natural", fidelity: "estricta", format: "horizontal", variants: 1 });
   const [note, setNote] = useState("");
   const [last, setLast] = useState<AiJob | null>(null);
@@ -131,6 +185,8 @@ export function RenderStudio({ designId, objectCount, busy, view, onView, captur
   const [compare, setCompare] = useState(true);
   const [bigUrl, setBigUrl] = useState<{ job: string; index: number; url: string } | null>(null);
   const [enlarging, setEnlarging] = useState(false);
+  const [editing, setEditing] = useState<{ jobId: string; index: number; url: string } | null>(null);
+  const [materials, setMaterials] = useState<CatalogMaterial[]>([]);
   const [job, setStarted] = useJob();
   const running = !!job && !isDone(job);
 
@@ -145,7 +201,24 @@ export function RenderStudio({ designId, objectCount, busy, view, onView, captur
     };
   }, [designId]);
 
+  useEffect(() => {
+    api.materials().then(setMaterials).catch(() => {});
+  }, []);
+
   const set = (patch: Partial<RenderOptions>) => setOpts((o) => ({ ...o, ...patch }));
+
+  const submitEdit = async (e: { mask: string; instruction: string; materialId?: string }) => {
+    if (!editing) return;
+    try {
+      const started = await api.aiEditImage(designId, { sourceJobId: editing.jobId, index: editing.index, mask: e.mask, instruction: e.instruction, materialId: e.materialId });
+      setPicked(0);
+      setCompare(true);
+      setEditing(null);
+      setStarted(started);
+    } catch (err) {
+      onError(errorText(err));
+    }
+  };
   const n = opts.variants ?? 1;
 
   const render = async () => {
@@ -268,6 +341,14 @@ export function RenderStudio({ designId, objectCount, busy, view, onView, captur
                 {compare ? "Ver solo el render" : "Comparar con el 3D"}
               </button>
             )}
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={running || busy}
+              onClick={() => setEditing({ jobId: shown.id, index: Math.min(picked, variants.length - 1), url: `${API_URL}${current}` })}
+            >
+              Editar una zona
+            </button>
             <button type="button" className={styles.secondary} disabled={enlarging} onClick={() => void enlarge(shown, picked)}>
               {enlarging ? "Ampliando…" : "Ampliar 2×"}
             </button>
@@ -277,9 +358,25 @@ export function RenderStudio({ designId, objectCount, busy, view, onView, captur
               </a>
             )}
           </div>
+          {shown.result?.edit && (
+            <span className={styles.hint}>
+              Edición: {shown.result.edit.instruction || "cambio de material"}. El deslizador compara contra la imagen anterior.
+            </span>
+          )}
+          {shown.result?.designHint?.affectsDesign && shown.result.designHint.chatMessage && (
+            <DesignHint
+              key={shown.id}
+              designId={designId}
+              message={shown.result.designHint.chatMessage}
+              reason={shown.result.designHint.reason}
+              onApplied={onApplied}
+              onError={onError}
+            />
+          )}
           <figcaption className={styles.caption}>{shown.result?.caption ?? CAPTION} Ampliar agranda la imagen con calidad, pero no agrega detalle nuevo.</figcaption>
         </figure>
       )}
+      {editing && <ImageEditor src={editing.url} materials={materials} busy={running} onCancel={() => setEditing(null)} onSubmit={(e) => void submitEdit(e)} />}
     </div>
   );
 }

@@ -288,6 +288,62 @@ def render_prompt(rules_dir: Path, state: dict, products: dict[str, dict], note:
     return "\n".join(lines) + "\n"
 
 
+EDIT_RULES = """
+MODO EDICION LOCAL: la imagen adjunta es un render del cuarto y la mascara marca (en transparente) la UNICA zona que
+puedes cambiar. Aplica el cambio pedido SOLO en esa zona.
+- Fuera de la zona todo queda identico: camara, perspectiva, muebles, luz, colores, sombras y textura.
+- Dentro de la zona respeta la perspectiva, la escala real, la direccion de la luz y las sombras de la escena, para
+  que el cambio se vea fotografiado en el mismo momento.
+- No agregues texto, personas ni marcas de agua.
+"""
+
+
+def edit_prompt(rules_dir: Path, state: dict, products: dict[str, dict], instruction: str, material: dict | None) -> str:
+    """Editar solo la zona pintada de un render."""
+    lines = [rule(rules_dir, "image-generator"), EDIT_RULES, _room_line(state)]
+    if material:
+        finish = FINISH_WORDS.get(material.get("type") or "", material.get("name") or "")
+        lines.append(f"Material a aplicar en la zona: {material.get('name')} ({material.get('type')})"
+                     + (f": {finish}" if finish and finish != material.get("name") else "") + ".")
+    if instruction:
+        lines.append(f"Cambio pedido por el usuario: {instruction}")
+    return "\n".join(lines) + "\n"
+
+
+def edit_hint_system() -> str:
+    return (
+        "Eres el asistente de un editor de interiores. El usuario edito una zona de un render con una instruccion. "
+        "Decide si esa instruccion tambien es un cambio del DISENO real (cambiar, quitar o agregar un mueble, su color "
+        "o material, o el acabado de piso, muros o techo) o si es solo visual (luz, reflejos, limpiar, decoracion "
+        "pequena que no esta en el catalogo, ambiente). Si es del diseno, escribe la instruccion para el chat del "
+        "editor en espanol, clara y concreta, nombrando el mueble del diseno al que se refiere. Si pide un color o "
+        "material que ese producto NO tiene en sus colores disponibles, la instruccion debe pedir cambiarlo por un "
+        "producto similar de la misma categoria que si venga en ese color (no 'el mismo modelo en otro color')."
+    )
+
+
+def edit_hint_user(state: dict, products: dict[str, dict], instruction: str, material: dict | None) -> str:
+    items = [f"- {o['instanceId']}: {describe(o, products[o['catalogId']])}; colores disponibles: "
+             f"{', '.join(products[o['catalogId']].get('colors') or [])}"
+             for o in state.get("objects", []) if o.get("catalogId") in products]
+    extra = f" Material elegido: {material.get('name')} ({material.get('type')})." if material else ""
+    return (f"Instruccion de la edicion: {instruction or '(solo cambiar material)'}.{extra}\n"
+            f"Muebles del diseno:\n" + "\n".join(items))
+
+
+def edit_hint_schema() -> dict:
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["affectsDesign", "chatMessage", "reason"],
+        "properties": {
+            "affectsDesign": {"type": "boolean"},
+            "chatMessage": {"type": ["string", "null"]},
+            "reason": {"type": "string"},
+        },
+    }
+
+
 def free_image_prompt(rules_dir: Path, state: dict, products: dict[str, dict], note: str | None,
                       options: RenderOptions | None = None) -> str:
     """Imagen libre de "como quedaria", solo con la descripcion del diseno (sin captura)."""

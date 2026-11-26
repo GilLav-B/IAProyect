@@ -281,6 +281,10 @@ export interface AiJobResult {
   variants?: string[];
   captureUrl?: string | null;
   options?: RenderOptions | null;
+  /** edicion de una zona: de que imagen salio y que se pidio */
+  edit?: { instruction?: string | null; sourceJobId: string; materialId?: string | null } | null;
+  /** la IA reviso si la edicion tambien es un cambio del diseno real (lo aplica el chat, que el motor valida) */
+  designHint?: { affectsDesign: boolean; chatMessage?: string | null; reason: string } | null;
   caption?: string;
   /** blender: render por vista y archivo .blend (rutas /files/...) */
   images?: { view: string; url: string; seconds: number }[];

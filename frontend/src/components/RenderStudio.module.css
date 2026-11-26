@@ -260,3 +260,13 @@
 .compareRange:focus-visible + * {
   outline: none;
 }
+
+/* La edicion tambien es un cambio del diseno: invitacion a aplicarlo (validado por el motor) */
+.hintBox {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+}

@@ -307,3 +307,16 @@ ve el avance en vivo (SSE)**. n8n no toca nada en tiempo real (mover, rotar, col
   no inventa detalle). Cada opcion se traduce a lenguaje de fotografia en `ai-service/app/render_options.py`.
 - La API valida las opciones (`RenderOptions.cs`); el flujo de n8n `iaproyect-imagen` ahora reenvia `options` (limite 15 min).
 - El panel muestra cuantas imagenes se van a generar antes de hacerlo (cada una cuesta).
+
+## Editar sobre la imagen (2026-11-26)
+
+- "Editar una zona" en el Estudio de render: pincel sobre la imagen generada + instruccion o material del catalogo.
+  Crea una imagen nueva encadenada (la anterior no se toca); el antes / despues compara contra la imagen editada.
+- La mascara de OpenAI es solo una guia (en la prueba regenero toda la imagen). Por eso ai-service **compone**:
+  fuera de lo pintado regresa los pixeles originales exactos y dentro usa lo nuevo con borde suave (10 px). Prueba
+  real: diferencia promedio fuera de la zona 0.02 de 255. Tambien pide `input_fidelity: high` (si el modelo no lo
+  acepta, se repite sin el).
+- Lo que Rendair no hace: si la instruccion es un cambio del DISENO (mueble, color, acabado), la IA lo detecta y ofrece
+  "Revisar cambio en el diseno": va al chat del editor, el motor valida cada cambio y el usuario decide si lo aplica.
+  Si el color no existe para ese producto, se propone uno similar que si venga en ese color (regla en
+  `furniture-selector.md`). Prueba real: "sofa en lino gris claro" -> el motor aceptaria cambiar a Sofa Bergen.
