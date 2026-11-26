@@ -29,9 +29,9 @@ const videoStart = Date.now(); // el video empieza al abrir la pagina: aqui se m
 const results = [];
 
 /** Subtitulo abajo de la pantalla (se vuelve a poner despues de cada navegacion). */
-async function sub(text, n) {
+async function sub(text, n, top = false) {
   await page.evaluate(
-    ([t, num]) => {
+    ([t, num, up]) => {
       let el = document.getElementById("demo-sub");
       if (!el) {
         el = document.createElement("div");
@@ -45,23 +45,40 @@ async function sub(text, n) {
         document.body.appendChild(el);
       }
       el.textContent = `${num}. ${t}`;
+      el.style.top = up ? "24px" : "auto";
+      el.style.bottom = up ? "auto" : "28px";
     },
-    [text, n],
+    [text, n, top],
   );
 }
 
 const wait = (ms) => page.waitForTimeout(ms);
+
+/** Marca de sincronia: 600 ms de pantalla magenta. Se busca en el video para alinear la voz con los subtitulos. */
+async function marker() {
+  await page.evaluate(() => {
+    const el = document.createElement("div");
+    el.id = "demo-marca";
+    Object.assign(el.style, { position: "fixed", inset: "0", background: "#ff00ff", zIndex: "2147483647" });
+    document.body.appendChild(el);
+  });
+  const at = Date.now() - videoStart;
+  await page.waitForTimeout(600);
+  await page.evaluate(() => document.getElementById("demo-marca")?.remove());
+  await page.waitForTimeout(300);
+  return at;
+}
 async function go(path) {
   await page.goto(WEB + path, { waitUntil: "networkidle" });
   await wait(2500); // texturas, modelos 3D y renders
 }
 
-async function scene(n, title, text, run) {
+async function scene(n, title, text, run, top = false) {
   const t0 = Date.now();
   let subMs = null;
   try {
     await run(async () => {
-      await sub(text, n);
+      await sub(text, n, top);
       subMs = Date.now() - videoStart; // momento del video en que aparece el subtitulo (para la voz)
       await wait(READ_MS);
     });
@@ -72,6 +89,10 @@ async function scene(n, title, text, run) {
     console.log(`FALLO ${n}. ${title}: ${String(e.message ?? e).split("\n")[0]}`);
   }
 }
+
+await page.setContent("<html><body style='margin:0;background:#1c1f22'></body></html>");
+await page.waitForTimeout(800);
+const markStart = await marker();
 
 await scene(1, "Inicio", "Atmos: diseña tu espacio sobre las medidas reales de tu cuarto.", async (say) => {
   await go("/");
@@ -141,24 +162,38 @@ await scene(6, "Vistas Foto y Planta", "Mira el diseño como una foto a la altur
   await wait(1000);
 });
 
-await scene(7, "Presupuesto", "El presupuesto se actualiza con cada cambio, por rubro y con rangos en pesos.", async (say) => {
+await scene(7, "Imagenes realistas con IA", "La IA convierte la vista 3D en imágenes realistas de cómo quedaría tu cuarto.", async (say) => {
+  await go("/designs/d_loft");
+  await page.locator('button[aria-label^="Ver "]').first().click();
+  await wait(1500);
+  await say();
+  for (let i = 0; i < 3; i++) {
+    await page.getByRole("dialog").getByRole("button", { name: "→" }).click();
+    await wait(2600);
+  }
+  await page.getByRole("dialog").getByRole("button", { name: "Cerrar" }).click();
+  await wait(800);
+}, true);
+
+await scene(8, "Presupuesto", "El presupuesto se actualiza con cada cambio, por rubro y con rangos en pesos.", async (say) => {
   await page.getByRole("tab", { name: "Costo" }).click();
   await wait(1500);
   await say();
   await wait(1000);
 });
 
-await scene(8, "IA", "La IA propone diseños, lee la forma de un plano y genera renders. Tú decides qué se aplica.", async (say) => {
+await scene(9, "IA", "La IA propone diseños, lee la forma de un plano y genera renders. Tú decides qué se aplica.", async (say) => {
   await page.getByRole("tab", { name: "IA", exact: true }).click();
   await wait(1500);
   await say();
+  await wait(2500); // render de Blender de la seccion "Renderizar en Blender"
   await page.getByText("Leer la forma del cuarto").first().scrollIntoViewIfNeeded();
   await wait(2500);
   await page.getByText("Render", { exact: false }).last().scrollIntoViewIfNeeded().catch(() => {});
   await wait(2000);
 });
 
-await scene(9, "Sala con muro curvo", "También funciona con cuartos de planta libre y muros curvos.", async (say) => {
+await scene(10, "Sala con muro curvo", "También funciona con cuartos de planta libre y muros curvos.", async (say) => {
   await go("/designs/d_curvo");
   await say();
   await page.getByRole("button", { name: "Planta", exact: true }).click();
@@ -167,13 +202,14 @@ await scene(9, "Sala con muro curvo", "También funciona con cuartos de planta l
   await wait(1500);
 });
 
-await scene(10, "Exportar", "Exporta la lista de compras, los materiales, PDF, Excel, el plano 2D y el modelo 3D.", async (say) => {
+await scene(11, "Exportar", "Exporta la lista de compras, los materiales, PDF, Excel, el plano 2D y el modelo 3D.", async (say) => {
   await page.getByRole("tab", { name: "Exportar" }).click();
   await wait(1500);
   await say();
   await wait(1500);
 });
 
+const markEnd = await marker();
 const video = page.video();
 await context.close();
 await browser.close();
@@ -190,7 +226,26 @@ const probe = (() => {
   return "";
 })();
 const duration = probe.match(/Duration: (\d+:\d+:\d+\.\d+)/)?.[1] ?? "desconocida";
-writeFileSync(join(HERE, "resultado.json"), JSON.stringify({ video: OUT, duracion: duration, mb: +(statSync(OUT).size / 1e6).toFixed(1), escenas: results }, null, 2));
+
+// Alinear: buscar las dos marcas magenta en el video y convertir el tiempo de cada subtitulo al tiempo del video
+const FPS = 20;
+const px = execFileSync(ffmpegPath, ["-i", OUT, "-vf", `fps=${FPS},scale=1:1`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 1 << 26 });
+const magenta = [];
+for (let i = 0; i + 2 < px.length; i += 3) if (px[i] > 200 && px[i + 1] < 70 && px[i + 2] > 200) magenta.push(i / 3 / FPS);
+const runs = [];
+for (const s of magenta) if (!runs.length || s - runs[runs.length - 1].end > 0.2) runs.push({ start: s, end: s }); else runs[runs.length - 1].end = s;
+let sync = null;
+if (runs.length >= 2) {
+  const v0 = runs[0].start * 1000;
+  const v1 = runs[runs.length - 1].start * 1000;
+  const k = (v1 - v0) / (markEnd - markStart);
+  for (const r of results) if (r.subtituloMs != null) r.subtituloVideoMs = Math.round(v0 + (r.subtituloMs - markStart) * k);
+  sync = { marcaInicioSeg: +(v0 / 1000).toFixed(2), marcaFinSeg: +(v1 / 1000).toFixed(2), escala: +k.toFixed(4) };
+  console.log(`Sincronia: marcas en ${sync.marcaInicioSeg}s y ${sync.marcaFinSeg}s del video (escala ${sync.escala})`);
+} else {
+  console.log("AVISO: no se encontraron las marcas de sincronia; la voz usara los tiempos del reloj.");
+}
+writeFileSync(join(HERE, "resultado.json"), JSON.stringify({ video: OUT, duracion: duration, sincronia: sync, mb: +(statSync(OUT).size / 1e6).toFixed(1), escenas: results }, null, 2));
 for (const f of readdirSync(RAW)) rmSync(join(RAW, f));
 console.log(`Video sin voz: ${OUT} (${duration})`);
 
