@@ -793,7 +793,11 @@ scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
 scene.cycles.samples = args.samples
 scene.cycles.use_denoising = True
-scene.cycles.denoiser = "OPENIMAGEDENOISE"
+if "OPENIMAGEDENOISE" in scene.cycles.bl_rna.properties["denoiser"].enum_items:
+    scene.cycles.denoiser = "OPENIMAGEDENOISE"
+else:
+    scene.cycles.use_denoising = False
+    print("[aviso] Denoiser no disponible; render sin reduccion de ruido")
 scene.cycles.max_bounces = 8
 scene.cycles.caustics_reflective = False
 scene.cycles.caustics_refractive = False
